@@ -1,6 +1,6 @@
 # Brand
 
-The launcher icon and colours for Grill Me, designed 2026-12-24. The icon has not been through an Android build or seen on a device.
+The launcher icon and colours for Grill Me, designed 2026-12-24. Both are wired into the app; the icon has not been checked on a device yet.
 
 ![Icon and palette in light and dark mode](icon/preview-light-dark.png)
 
@@ -33,14 +33,15 @@ Text contrast is 10.9:1 on the light tile, 8.6:1 on the dark tile, and at least 
 ## Open questions
 
 - Are the suggested page backgrounds approved?
-- Should the launcher icon turn light in light mode? The files do this through `values-notnight/`; delete that folder to keep the icon dark everywhere. Launcher support is undocumented and untested.
+- Should the launcher icon turn light in light mode? The files do this through `app/src/main/res/values-notnight/`; delete that folder to keep the icon dark everywhere. Launcher support is undocumented and untested.
 - Should the divider get its own accent colour? It currently matches the lines.
 
 ## Files
 
 - `icon/`: master SVGs and PNG renders, including the Play Store icon
-- `android-res/`: copy into `app/src/main/res/` once the app module exists
+- `app/src/main/res/`: the Android icon resources (`mipmap-*`, `drawable/`, `ic_launcher_colors.xml`)
+- `app/src/main/java/com/claha/grillme/ui/Theme.kt`: the palette in code
 
-The manifest needs `android:icon="@mipmap/ic_launcher"` and `android:roundIcon="@mipmap/ic_launcher_round"`. Keep the `mipmap-*dpi` PNGs: minSdk 24 includes Android 7, which has no adaptive icons.
+Keep the `mipmap-*dpi` PNGs: minSdk 24 includes Android 7, which has no adaptive icons.
 
 At 48 px the crossed lines start to blur. If the icon looks weak on a real device, try a heavier line weight.

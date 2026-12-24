@@ -1,6 +1,6 @@
 # Android Development Environment (Nix/Flake) — Draft Spec
 
-> Migrated on 2026-12-24 from the Grill Me proof of concept in the `smart-home` repo, where this setup was proven. Nothing here is built in this repo yet.
+> Migrated on 2026-12-24 from the Grill Me proof of concept in the `smart-home` repo, where this setup was proven. The dev shell and Gradle build are set up in this repo; the native whisper.cpp build is not ported yet.
 
 ## Problem Statement
 
@@ -26,7 +26,7 @@ The environment deliberately excludes Android Studio and the Android emulator; t
 2. As a developer on NixOS, I want Gradle's native CMake build to work without the SDK's prebuilt CMake crashing, so that the whisper.cpp JNI library builds reliably.
 3. As a developer on NixOS, I want Gradle to use a working aapt2 binary, so that Android resources compile without FHS-loader errors.
 4. As a developer, I want the Android SDK platform, build-tools, platform-tools, and NDK versions pinned by the flake, so that every checkout builds against the same toolchain.
-5. As a developer, I want the flake to work for the supported Nix systems (x86_64 Linux and the declared macOS systems), so that collaborators on macOS can enter the same environment.
+5. As a developer, I want the flake to work for the supported Nix systems (x86_64 Linux and Apple Silicon macOS), so that collaborators on macOS can enter the same environment.
 6. As a developer, I want the Gradle wrapper committed to the project with a pinned distribution, so that builds do not depend on whichever Gradle happens to be installed.
 7. As a developer, I want `adb` available in the dev shell, so that I can install and inspect debug builds on a connected phone without another shell.
 8. As a developer, I want `patch` available in the dev shell, so that CMake's fetch-and-patch step for whisper.cpp works during the native build.

@@ -17,9 +17,20 @@
 - **Stack:** Kotlin, Jetpack Compose, Material 3; minSdk 24 (Android 7.0), compile/target 37.
 - **Inference:** OpenAI-compatible chat completions first, behind a planned provider-neutral `InferenceEngine` seam. Possible later engines: Ollama-native, Anthropic Messages API, on-device (e.g. Gemma 4:e2b).
 - **Distribution:** direct APK/internal installs; not Google Play initially.
-- **Dev environment (planned):** Nix flake + Gradle + Android SDK/NDK/CMake.
+- **Dev environment:** Nix flake + Gradle + Android SDK/NDK/CMake. Keep SDK/NDK versions in step between `flake.nix` and `app/build.gradle.kts`.
 - **Third-party code:** whisper.cpp JNI and patches are vendored from Hex (MIT); Matt Pocock's grilling skill is bundled. Keep the MIT attribution for both.
 - **Visual direction:** clean editorial "cue sheet" feel; the icon's navy/periwinkle palette in light and dark, following the system mode, dynamic color off; bundled Instrument Serif + Space Grotesk fonts. Exact colours: `docs/brand/README.md`.
+
+## Build
+
+The app is currently a themed welcome screen; interviews are not built yet.
+
+```bash
+nix develop -c ./gradlew assembleDebug lintDebug
+nix develop -c adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Nix only sees files git knows about, so `git add` new files before relying on them in the flake.
 
 ## Domain vocabulary
 
@@ -36,7 +47,7 @@
 - `docs/specs/grilling-interview-app.md`: product spec, with user stories, domain model, inference-engine seam, test seams, and decided/open MVP questions
 - `docs/specs/android-nix-dev-environment.md`: Nix/flake Android dev-shell setup
 - `docs/specs/poc-reference.md`: what the proof of concept proved, plus pinned model, whisper.cpp, and audio values
-- `docs/brand/README.md`: icon, colours, and Android icon resources
+- `docs/brand/README.md`: icon and colours
 
 ## Agent skills
 

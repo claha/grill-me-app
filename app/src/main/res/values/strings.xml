@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Grill Me</string>
+    <string name="tagline">Talk it through.</string>
+    <string name="intro">Say what’s on your mind. You’ll get sharp questions back, one at a time, until it’s clear.</string>
+    <string name="step_talk">Talk freely about anything</string>
+    <string name="step_answer">Answer one question at a time</string>
+    <string name="step_summary">Finish with a clear summary</string>
+    <string name="start_interview">Start interview</string>
+    <string name="not_built_yet">Interviews aren’t built yet. This is an early build.</string>
+</resources>

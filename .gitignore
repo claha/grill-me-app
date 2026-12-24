@@ -1,0 +1,23 @@
+# Android build output
+.gradle/
+.kotlin/
+.cxx/
+build/
+*.apk
+*.aab
+
+# Signing keys
+*.keystore
+*.jks
+
+# Written by the Nix dev shell; machine-specific
+local.properties
+
+# IDE
+.idea/
+*.iml
+
+# Nix
+result
+result-*
+.direnv/
