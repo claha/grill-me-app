@@ -30,6 +30,8 @@ nix develop -c ./gradlew assembleDebug lintDebug
 nix develop -c adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Every push to `main` runs `.github/workflows/build.yml`, which builds the same way and replaces the APK at <https://github.com/claha/grill-me-app/releases/download/dev/grill-me.apk>. CI signs with a fixed development key (repo secrets `DEV_KEYSTORE_BASE64` and `DEV_KEYSTORE_PASSWORD`), so CI builds and local builds cannot be installed over each other.
+
 Nix only sees files git knows about, so `git add` new files before relying on them in the flake.
 
 ## Domain vocabulary

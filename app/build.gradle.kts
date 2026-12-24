@@ -18,6 +18,17 @@ android {
         versionName = "0.1.0"
     }
 
+    // CI signs with a fixed development key so new builds install over old ones.
+    // Without these variables, Gradle uses the local debug key.
+    System.getenv("DEV_KEYSTORE_FILE")?.let { keystore ->
+        signingConfigs.getByName("debug") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("DEV_KEYSTORE_PASSWORD")
+            keyAlias = "grillme-dev"
+            keyPassword = System.getenv("DEV_KEYSTORE_PASSWORD")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
