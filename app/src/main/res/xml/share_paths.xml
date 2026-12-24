@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only exported interviews may be handed to other apps. -->
+<paths>
+    <cache-path
+        name="shared"
+        path="shared/" />
+</paths>
