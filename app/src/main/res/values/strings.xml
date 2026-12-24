@@ -1,11 +1,149 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Grill Me</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="not_now">Not now</string>
+    <string name="try_again">Try again</string>
+    <string name="open_settings">Open settings</string>
+    <string name="settings">Settings</string>
+    <string name="saved_interviews">Saved interviews</string>
+    <string name="untitled_interview">Untitled interview</string>
+    <string name="more_options">More options</string>
+
+    <!-- Welcome -->
     <string name="tagline">Talk it through.</string>
     <string name="intro">Say what’s on your mind. You’ll get sharp questions back, one at a time, until it’s clear.</string>
     <string name="step_talk">Talk freely about anything</string>
     <string name="step_answer">Answer one question at a time</string>
     <string name="step_summary">Finish with a clear summary</string>
     <string name="start_interview">Start interview</string>
-    <string name="not_built_yet">Interviews aren’t built yet. This is an early build.</string>
+    <string name="continue_interview">Continue</string>
+
+    <!-- What is needed before an interview -->
+    <string name="before_you_start">Before you start</string>
+    <string name="speech_needed_title">Get speech recognition</string>
+    <string name="speech_needed_text">Your voice is turned into text on this phone. That needs one 190 MB download, so use Wi-Fi if you can.</string>
+    <string name="speech_download">Download (190 MB)</string>
+    <string name="speech_downloading_title">Downloading speech recognition</string>
+    <string name="speech_download_progress">%1$d of %2$d MB</string>
+    <string name="speech_download_starting">Starting the download…</string>
+    <string name="speech_failed_title">Speech recognition isn’t ready</string>
+    <string name="speech_loading">Getting speech recognition ready…</string>
+    <string name="provider_needed_title">Connect an AI provider</string>
+    <string name="provider_needed_text">The questions come from an AI service you choose. Add its address, your API key and a model.</string>
+
+    <!-- Interview -->
+    <string name="close_interview">Close interview</string>
+    <string name="finish">Finish</string>
+    <string name="show_original">Show original wording</string>
+    <string name="show_cleaned">Show cleaned-up wording</string>
+    <string name="opening_title">What’s on your mind?</string>
+    <string name="opening_text">Talk for as long as you like, in any order. The questions come when you stop.</string>
+    <string name="you">You</string>
+    <string name="interviewer">Interviewer</string>
+    <string name="skipped">Skipped</string>
+    <string name="recommended">Recommended</string>
+    <string name="question_progress">Question %1$d of %2$d</string>
+    <string name="no_more_title">That covers it.</string>
+    <string name="no_more_text">The interviewer has no more questions. Add something if you like, or finish to get your summary.</string>
+    <string name="save_failed">Not saved. Check that the phone has free space.</string>
+
+    <string name="talk">Talk</string>
+    <string name="stop">Stop</string>
+    <string name="start_recording">Start recording</string>
+    <string name="stop_recording">Stop recording</string>
+    <string name="skip">Skip</string>
+    <string name="send_answers">Send answers</string>
+    <string name="status_begin">Tap Talk to begin.</string>
+    <string name="status_answer">Tap Talk to answer.</string>
+    <string name="status_add">Tap Talk to add something.</string>
+    <string name="status_listening">Listening…</string>
+    <string name="status_transcribing">Turning your words into text…</string>
+    <string name="status_thinking">The interviewer is thinking…</string>
+    <string name="status_summary">Writing your summary…</string>
+    <string name="failure_round">No questions came back</string>
+    <string name="failure_summary">No summary came back</string>
+
+    <string name="send_title">Send answers now?</string>
+    <plurals name="send_text">
+        <item quantity="one">%1$d question has no answer and will be skipped.</item>
+        <item quantity="other">%1$d questions have no answer and will be skipped.</item>
+    </plurals>
+    <string name="finish_title">Finish the interview?</string>
+    <plurals name="finish_text">
+        <item quantity="one">%1$d question has no answer and will be skipped. You get a summary and can’t add more after that.</item>
+        <item quantity="other">%1$d questions have no answer and will be skipped. You get a summary and can’t add more after that.</item>
+    </plurals>
+    <string name="discard_title">Close without this recording?</string>
+    <string name="discard_text">What you just said is not saved yet and will be lost. The rest of the interview is saved.</string>
+    <string name="discard_confirm">Close</string>
+    <string name="keep_talking">Stay</string>
+
+    <!-- Finished interview -->
+    <string name="your_summary">Your summary</string>
+    <string name="conversation">The conversation</string>
+    <string name="share">Share</string>
+    <string name="start_new_interview">Start new interview</string>
+
+    <!-- Microphone permission -->
+    <string name="mic_title">Let Grill Me hear you</string>
+    <string name="mic_text">Your speech is turned into text on this phone, and the sound stays here. The text goes to your AI provider, which asks the questions.</string>
+    <string name="mic_continue">Continue</string>
+    <string name="mic_blocked_title">The microphone is off</string>
+    <string name="mic_blocked_text">Grill Me isn’t allowed to use the microphone. To talk, open the app settings, choose Permissions, and allow the microphone.</string>
+    <string name="mic_open_app_settings">Open app settings</string>
+    <string name="mic_denied">Grill Me needs the microphone to hear you. Tap again to allow it.</string>
+
+    <!-- Saved interviews -->
+    <!-- Status, then the number of messages -->
+    <string name="session_details">%1$s, %2$s</string>
+    <string name="interview_in_progress">In progress</string>
+    <string name="interview_finished">Finished</string>
+    <plurals name="message_count">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <string name="open_interview">Open interview</string>
+    <string name="share_named">Share %1$s</string>
+    <string name="delete_named">Delete %1$s</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete this interview?</string>
+    <string name="delete_text">“%1$s” will be removed from this phone. This can’t be undone.</string>
+    <string name="loading_sessions">Loading saved interviews…</string>
+    <string name="no_sessions_title">Nothing saved yet.</string>
+    <string name="no_sessions_text">Interviews are saved on this phone while you talk. You’ll find them here.</string>
+
+    <!-- Settings -->
+    <string name="provider">AI provider</string>
+    <string name="provider_privacy">Your interviews are sent as text to the endpoint below. Sound recordings never leave this phone.</string>
+    <string name="endpoint">Endpoint</string>
+    <string name="endpoint_help">The web address of any OpenAI-compatible service.</string>
+    <string name="api_key">API key</string>
+    <string name="api_key_help">Stored encrypted on this phone.</string>
+    <string name="show">Show</string>
+    <string name="hide">Hide</string>
+    <string name="show_api_key">Show API key</string>
+    <string name="hide_api_key">Hide API key</string>
+    <string name="remove_api_key">Remove API key</string>
+    <string name="remove_api_key_title">Remove the API key?</string>
+    <string name="remove_api_key_text">You can’t get new questions until you enter a key again.</string>
+    <string name="remove">Remove</string>
+    <string name="model">Model</string>
+    <string name="model_help">Type a name, or fetch the list from the endpoint.</string>
+    <string name="fetch_models">Fetch models</string>
+    <string name="fetching_models">Fetching models…</string>
+    <string name="fetch_failed">Could not fetch models. %1$s</string>
+    <string name="fetch_empty">The endpoint lists no models. Type the name instead.</string>
+    <plurals name="choose_from_models">
+        <item quantity="one">Choose from %1$d model</item>
+        <item quantity="other">Choose from %1$d models</item>
+    </plurals>
+    <string name="choose_model">Choose a model</string>
+    <string name="search_models">Search models</string>
+    <string name="no_matching_models">No model matches “%1$s”.</string>
+    <string name="event_log">Event log</string>
+    <string name="event_log_empty">Nothing has happened yet. Downloads, recordings and requests show up here, without what you said.</string>
+    <string name="licences">Open-source licences</string>
+    <string name="licences_text">Grill Me is built with these. Tap one to read its licence.</string>
 </resources>
