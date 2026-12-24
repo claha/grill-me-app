@@ -1,0 +1,574 @@
+package com.claha.grillme.interview
+
+import com.claha.grillme.EventLog
+import com.claha.grillme.inference.EngineInfo
+import com.claha.grillme.inference.InferenceEngine
+import com.claha.grillme.inference.InferenceException
+import com.claha.grillme.inference.InferenceRequest
+import com.claha.grillme.inference.Speaker
+import com.claha.grillme.inference.Turn
+import com.claha.grillme.session.Answer
+import com.claha.grillme.session.Awaiting
+import com.claha.grillme.session.Message
+import com.claha.grillme.session.Role
+import com.claha.grillme.session.Session
+import com.claha.grillme.speech.Transcript
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val ROUND = "Q1 — Colour: Which colour?\nRecommended: White.\n\nQ2 — Floor: Which floor?\n\nQ3 — When?"
+
+/** Answers only when told to, so tests can act while a request is running. */
+private class FakeEngine : InferenceEngine {
+    override val info = EngineInfo("Fake", local = true, requiresApiKey = false, listsModels = false)
+    val requests = mutableListOf<InferenceRequest>()
+    private val replies = mutableListOf<CompletableDeferred<String>>()
+    var ignoresCancellation = false
+    var cancelled = 0
+
+    override suspend fun reply(request: InferenceRequest): String {
+        requests += request
+        val reply = CompletableDeferred<String>().also { replies += it }
+        if (ignoresCancellation) return withContext(NonCancellable) { reply.await() }
+        try {
+            return reply.await()
+        } finally {
+            if (!reply.isCompleted) cancelled++
+        }
+    }
+
+    override suspend fun listModels() = emptyList<String>()
+
+    fun answer(text: String, request: Int = replies.lastIndex) = replies[request].complete(text)
+
+    fun fail(kind: InferenceException.Kind = InferenceException.Kind.Network, message: String = "No network.") =
+        replies.last().completeExceptionally(InferenceException(kind, message))
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class InterviewControllerTest {
+    private val engine = FakeEngine()
+    private val saved = mutableListOf<Session>()
+    private val log = EventLog()
+    private var time = 1000L
+    private var ids = 0
+    private var save: suspend (Session) -> Unit = { saved += it }
+
+    private val prompts = InterviewPrompts("SKILL")
+
+    private fun controller(scope: CoroutineScope, engine: () -> InferenceEngine = { this.engine }) =
+        InterviewController(scope, engine, prompts, { save(it) }, log, { time++ }, { "id-${++ids}" })
+
+    private fun test(block: suspend TestScope.(InterviewController) -> Unit) = runTest {
+        block(controller(backgroundScope))
+    }
+
+    private fun said(text: String) = Transcript("um $text", text)
+
+    private val InterviewController.session get() = state.value.session!!
+
+    /** Starts a session and brings it to its first round. */
+    private fun TestScope.openRound(interview: InterviewController, reply: String = ROUND) {
+        interview.start()
+        interview.submit(said("My garage"))
+        runCurrent()
+        engine.answer(reply)
+        runCurrent()
+    }
+
+    @Test
+    fun startingSavesAndSendsNothing() = test { interview ->
+        assertNull(interview.state.value.session)
+        interview.start()
+        runCurrent()
+        assertEquals("id-1", interview.session.id)
+        assertTrue(interview.session.messages.isEmpty())
+        assertTrue(saved.isEmpty() && engine.requests.isEmpty())
+    }
+
+    @Test
+    fun openingIsSavedAndSentAtOnce() = test { interview ->
+        interview.start()
+        interview.submit(said("My garage"))
+
+        assertTrue(interview.state.value.busy)
+        assertEquals(Awaiting.Round, interview.session.awaiting)
+        runCurrent()
+        assertEquals("um My garage", saved.single().messages.single().raw)
+        assertEquals("My garage", saved.single().messages.single().clean)
+        assertEquals(Awaiting.Round, saved.single().awaiting)
+        assertEquals(
+            InferenceRequest(prompts.interviewer, listOf(Turn(Speaker.User, "My garage"))),
+            engine.requests.single(),
+        )
+    }
+
+    @Test
+    fun aReplyBecomesARoundAndIsSaved() = test { interview ->
+        openRound(interview)
+        val round = interview.session.activeRound!!
+        assertEquals(listOf("Which colour?", "Which floor?", "When?"), round.questions.map { it.body })
+        assertEquals(ROUND, round.rawReply)
+        assertFalse(interview.state.value.busy)
+        assertEquals(Awaiting.Nothing, interview.session.awaiting)
+        assertEquals(1, interview.session.messages.size)
+        assertEquals(interview.session, saved.last())
+    }
+
+    @Test
+    fun answersStayLocalUntilTheRoundIsComplete() = test { interview ->
+        openRound(interview)
+        interview.submit(said("Blue"))
+        runCurrent()
+        assertEquals(1, saved.last().activeRound!!.currentIndex)
+        assertEquals(Answer.Spoken("um Blue", "Blue"), saved.last().activeRound!!.answers[0])
+        interview.skipQuestion()
+        runCurrent()
+        assertEquals(Answer.Skipped, saved.last().activeRound!!.answers[1])
+        assertEquals(1, engine.requests.size)
+
+        interview.submit(said("In May"))
+        runCurrent()
+        assertEquals(2, engine.requests.size)
+        assertNull(interview.session.activeRound)
+        val (_, questions, answers) = interview.session.messages
+        assertEquals(Role.Interviewer to ROUND, questions.role to questions.raw)
+        val clean = "Q1: Colour: Which colour?\nA1: Blue\nQ2: Floor: Which floor?\nA2: (skipped)\nQ3: When?\nA3: In May"
+        assertEquals(clean, answers.clean)
+        assertEquals(clean.replace("Blue", "um Blue").replace("In May", "um In May"), answers.raw)
+        assertEquals(
+            listOf(Turn(Speaker.User, "My garage"), Turn(Speaker.Assistant, ROUND), Turn(Speaker.User, clean)),
+            engine.requests.last().turns,
+        )
+        assertEquals(interview.session, saved.last())
+    }
+
+    @Test
+    fun aForcedRoundMarksTheRestSkipped() = test { interview ->
+        openRound(interview)
+        interview.submit(said("Blue"))
+        interview.sendRound()
+        interview.sendRound()
+        interview.skipQuestion()
+        interview.submit(said("Too late"))
+        interview.finish()
+        interview.retry()
+        runCurrent()
+        assertEquals(2, engine.requests.size)
+        val sent = interview.session.messages.last().clean!!
+        assertEquals(2, Regex(Regex.escape("(skipped)")).findAll(sent).count())
+        assertEquals(3, interview.session.messages.size)
+    }
+
+    @Test
+    fun skippingTheLastQuestionSendsTheRound() = test { interview ->
+        openRound(interview, "Q1 — Only: One?")
+        interview.skipQuestion()
+        runCurrent()
+        assertEquals("Q1: Only: One?\nA1: (skipped)", engine.requests.last().turns.last().text)
+    }
+
+    @Test
+    fun blankCleanTextFallsBackToRaw() = test { interview ->
+        openRound(interview)
+        interview.submit(Transcript("um", " "))
+        interview.submit(Transcript(" ", " "))
+        assertEquals(Answer.Spoken("um", "um"), interview.session.activeRound!!.answers[0])
+        assertEquals(1, interview.session.activeRound!!.currentIndex)
+    }
+
+    @Test
+    fun actionsWithoutASessionOrRoundAreIgnored() = test { interview ->
+        fun all() {
+            interview.skipQuestion()
+            interview.sendRound()
+            interview.finish()
+            interview.retry()
+        }
+        interview.submit(said("Hello"))
+        all()
+        assertEquals(InterviewState(), interview.state.value)
+        interview.start()
+        val empty = interview.state.value
+        all()
+        interview.submit(Transcript("", ""))
+        runCurrent()
+        assertEquals(empty, interview.state.value)
+        assertTrue(saved.isEmpty() && engine.requests.isEmpty())
+    }
+
+    @Test
+    fun failureKeepsEverythingAndRetryRepeatsTheRequest() = test { interview ->
+        openRound(interview)
+        interview.submit(said("Blue"))
+        interview.sendRound()
+        runCurrent()
+        engine.fail(message = "No network.")
+        runCurrent()
+
+        val failed = interview.state.value
+        assertEquals("No network.", failed.failure)
+        assertFalse(failed.busy)
+        assertEquals(Awaiting.Round, failed.session!!.awaiting)
+        assertEquals(failed.session, saved.last())
+
+        repeat(2) {
+            interview.retry()
+            interview.retry()
+            assertTrue(interview.state.value.busy)
+            assertNull(interview.state.value.failure)
+            runCurrent()
+            assertEquals(engine.requests[1], engine.requests.last())
+            assertEquals(failed.session!!.messages, interview.session.messages)
+            engine.fail()
+            runCurrent()
+        }
+        assertEquals(4, engine.requests.size)
+
+        interview.retry()
+        runCurrent()
+        engine.answer("Q1 — Next: What now?")
+        runCurrent()
+        assertEquals("What now?", interview.session.activeRound!!.currentQuestion.body)
+        assertNull(interview.state.value.failure)
+    }
+
+    @Test
+    fun speakingAfterAFailedRoundAddsToTheConversation() = test { interview ->
+        interview.start()
+        interview.submit(said("My garage"))
+        runCurrent()
+        engine.fail()
+        runCurrent()
+        interview.submit(said("And the roof"))
+        runCurrent()
+        assertEquals(2, engine.requests.size)
+        assertEquals(listOf(Turn(Speaker.User, "My garage\n\nAnd the roof")), engine.requests.last().turns)
+        assertEquals(2, interview.session.messages.size)
+    }
+
+    @Test
+    fun unexpectedErrorsAndEngineTimeoutsAreFailures() = runTest {
+        var error: suspend () -> Unit = { error("secret detail") }
+        val broken = object : InferenceEngine by engine {
+            override suspend fun reply(request: InferenceRequest): String {
+                error()
+                return ""
+            }
+        }
+        val interview = controller(backgroundScope) { broken }
+        interview.start()
+        interview.submit(said("Hi"))
+        runCurrent()
+        assertEquals("Something went wrong. Try again.", interview.state.value.failure)
+
+        error = { withTimeout(10) { delay(20) } }
+        interview.retry()
+        testScheduler.advanceTimeBy(100)
+        assertFalse(interview.state.value.busy)
+        assertNotNull(interview.state.value.failure)
+
+        error = {}
+        interview.retry()
+        runCurrent()
+        assertEquals("The interviewer sent an empty reply. Try again.", interview.state.value.failure)
+        assertEquals(Awaiting.Round, interview.session.awaiting)
+        assertFalse(log.events.value.any { "secret" in it })
+    }
+
+    @Test
+    fun aMissingEngineIsAFailure() = runTest {
+        val interview = controller(backgroundScope) {
+            throw InferenceException(InferenceException.Kind.NotConfigured, "Add an API key.")
+        }
+        interview.start()
+        interview.submit(said("Hi"))
+        runCurrent()
+        assertEquals("Add an API key.", interview.state.value.failure)
+    }
+
+    @Test
+    fun noMoreQuestionsLetsTheUserAddOrFinish() = test { interview ->
+        openRound(interview, "NO_MORE_QUESTIONS")
+        assertTrue(interview.state.value.noMoreQuestions)
+        assertNull(interview.session.activeRound)
+        assertEquals(Awaiting.Nothing, saved.last().awaiting)
+
+        interview.submit(said("One more thing"))
+        assertFalse(interview.state.value.noMoreQuestions)
+        runCurrent()
+        assertEquals("My garage\n\nOne more thing", engine.requests.last().turns.single().text)
+        engine.answer("NO_MORE_QUESTIONS")
+        runCurrent()
+        interview.finish()
+        assertFalse(interview.state.value.noMoreQuestions)
+        assertEquals(Awaiting.Summary, interview.session.awaiting)
+    }
+
+    @Test
+    fun finishCommitsAnswersAndAsksForTheSummary() = test { interview ->
+        openRound(interview)
+        interview.submit(said("Blue"))
+        interview.finish()
+        runCurrent()
+        val request = engine.requests.last()
+        assertEquals(prompts.summary, request.system)
+        assertEquals(listOf(Speaker.User, Speaker.Assistant, Speaker.User), request.turns.map { it.speaker })
+        assertTrue("A1: Blue" in request.turns.last().text)
+        assertTrue(request.turns.last().text.endsWith(prompts.summaryRequest))
+
+        engine.answer("Summary: A blue garage.")
+        runCurrent()
+        assertTrue(interview.session.finished)
+        assertEquals("Summary: A blue garage.", interview.session.messages.last().raw)
+        assertEquals(Awaiting.Nothing, interview.session.awaiting)
+        assertEquals(interview.session, saved.last())
+        assertFalse(interview.session.messages.any { prompts.summaryRequest in it.raw })
+
+        val done = interview.state.value
+        interview.submit(said("More"))
+        interview.finish()
+        interview.retry()
+        assertEquals(done, interview.state.value)
+    }
+
+    @Test
+    fun finishDropsARoundWithoutAnswers() = test { interview ->
+        openRound(interview)
+        interview.skipQuestion()
+        interview.finish()
+        runCurrent()
+        assertNull(interview.session.activeRound)
+        assertEquals(1, interview.session.messages.size)
+        assertEquals("My garage\n\n${prompts.summaryRequest}", engine.requests.last().turns.single().text)
+    }
+
+    @Test
+    fun aFailedSummaryCanBeRetriedOrLeft() = test { interview ->
+        openRound(interview)
+        interview.finish()
+        runCurrent()
+        engine.fail()
+        runCurrent()
+        assertEquals(Awaiting.Summary, saved.last().awaiting)
+        interview.retry()
+        runCurrent()
+        assertEquals(engine.requests[1], engine.requests[2])
+        engine.fail()
+        runCurrent()
+
+        interview.submit(said("Wait, the roof"))
+        assertEquals(Awaiting.Round, interview.session.awaiting)
+        runCurrent()
+        assertEquals(prompts.interviewer, engine.requests.last().system)
+        assertEquals("My garage\n\nWait, the roof", engine.requests.last().turns.single().text)
+    }
+
+    @Test
+    fun finishAfterAFailedRoundAsksForTheSummary() = test { interview ->
+        interview.start()
+        interview.submit(said("My garage"))
+        runCurrent()
+        engine.fail()
+        runCurrent()
+        interview.finish()
+        runCurrent()
+        assertEquals(prompts.summary, engine.requests.last().system)
+        assertNull(interview.state.value.failure)
+    }
+
+    @Test
+    fun closingCancelsTheRequestAndReopeningOffersARetry() = test { interview ->
+        interview.start()
+        interview.submit(said("My garage"))
+        runCurrent()
+        interview.close()
+        runCurrent()
+        assertEquals(InterviewState(), interview.state.value)
+        assertEquals(1, engine.cancelled)
+
+        interview.open(saved.last())
+        assertNotNull(interview.state.value.failure)
+        assertFalse(interview.state.value.busy)
+        runCurrent()
+        assertEquals(1, engine.requests.size)
+        interview.retry()
+        runCurrent()
+        assertEquals(engine.requests[0], engine.requests[1])
+        assertEquals(1, interview.session.messages.size)
+    }
+
+    @Test
+    fun openShowsWhereTheSessionStopped() = test { interview ->
+        openRound(interview)
+        interview.submit(said("Blue"))
+        runCurrent()
+        val halfway = saved.last()
+        interview.close()
+        interview.open(halfway)
+        assertEquals(InterviewState(halfway), interview.state.value)
+        interview.sendRound()
+        runCurrent()
+        assertTrue("A1: Blue" in engine.requests.last().turns.last().text)
+
+        val opening = Message(Role.User, "Hi", "Hi", 1)
+        val summary = Message(Role.Summary, "Done", at = 2)
+        interview.open(Session("a", 1, 1, listOf(opening)))
+        assertTrue(interview.state.value.noMoreQuestions)
+        interview.open(Session("b", 1, 1, listOf(opening, summary)))
+        assertEquals(InterviewState(Session("b", 1, 1, listOf(opening, summary))), interview.state.value)
+        interview.open(Session("c", 1, 1, listOf(opening), awaiting = Awaiting.Summary))
+        assertTrue("summary" in interview.state.value.failure!!)
+    }
+
+    @Test
+    fun lateRepliesNeverReachAnotherSession() = test { interview ->
+        engine.ignoresCancellation = true
+        val other = Session("other", 1, 1, listOf(Message(Role.User, "Dinner", "Dinner", 1)))
+        val leave = listOf<() -> Unit>({ interview.close() }, { interview.start() }, { interview.open(other) })
+        for ((index, action) in leave.withIndex()) {
+            interview.start()
+            interview.submit(said("My garage"))
+            runCurrent()
+            action()
+            val after = interview.state.value
+            val savedBefore = saved.toList()
+            if (index % 2 == 0) engine.answer(ROUND) else engine.fail()
+            runCurrent()
+            assertEquals(after, interview.state.value)
+            assertEquals(savedBefore, saved)
+        }
+    }
+
+    @Test
+    fun aLateReplyDoesNotDisturbANewRequestInTheSameSession() = test { interview ->
+        engine.ignoresCancellation = true
+        interview.start()
+        interview.submit(said("My garage"))
+        runCurrent()
+        interview.open(saved.last())
+        interview.retry()
+        runCurrent()
+        engine.answer("Q1 — Old: Old?", request = 0)
+        runCurrent()
+        assertTrue(interview.state.value.busy)
+        engine.answer("Q1 — New: New?", request = 1)
+        runCurrent()
+        assertEquals("New?", interview.session.activeRound!!.currentQuestion.body)
+    }
+
+    @Test
+    fun slowSavesStayInOrderAndNeverBlock() = test { interview ->
+        save = { delay(if (saved.isEmpty()) 1000 else 10); saved += it }
+        openRound(interview)
+        interview.submit(said("Blue"))
+        interview.submit(said("Oak"))
+        assertEquals(2, interview.session.activeRound!!.currentIndex)
+        assertTrue(saved.isEmpty())
+        val first = interview.session
+        interview.start()
+        interview.submit(said("Dinner"))
+        testScheduler.advanceTimeBy(5000)
+        assertEquals(first, saved.last { it.id == first.id })
+        assertEquals(interview.session, saved.last())
+        assertEquals(saved.map { it.updatedAt }.sorted(), saved.map { it.updatedAt })
+    }
+
+    @Test
+    fun aFailedSaveIsShownAndNothingIsLost() = test { interview ->
+        openRound(interview)
+        save = { throw IOException("disk full") }
+        interview.submit(said("Blue"))
+        runCurrent()
+        assertTrue(interview.state.value.saveFailed)
+        assertEquals(1, interview.session.activeRound!!.currentIndex)
+
+        // The stored copy is now behind. Opening it must not bring back the old answers.
+        val current = interview.session
+        interview.open(saved.last())
+        assertEquals(current, interview.session)
+        runCurrent()
+
+        save = { saved += it }
+        interview.submit(said("Oak"))
+        runCurrent()
+        assertFalse(interview.state.value.saveFailed)
+        assertEquals(interview.session, saved.last())
+    }
+
+    @Test
+    fun closingAfterAFailedSaveTriesAgain() = test { interview ->
+        openRound(interview)
+        save = { throw IOException("disk full") }
+        interview.submit(said("Blue"))
+        runCurrent()
+        val last = interview.session
+        save = { saved += it }
+        interview.close()
+        runCurrent()
+        assertEquals(last, saved.last())
+        assertFalse(interview.state.value.saveFailed)
+    }
+
+    @Test
+    fun changesAreStoredEvenWhenTheScopeEnds() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
+        val interview = controller(scope)
+        openRound(interview)
+        interview.submit(said("Blue"))
+        interview.sendRound()
+        scope.cancel()
+        runCurrent()
+        assertEquals(interview.session, saved.last())
+        assertEquals(Awaiting.Round, saved.last().awaiting)
+    }
+
+    @Test
+    fun worksWhenCoroutinesRunAtOnce() = runTest {
+        // As with Dispatchers.Main.immediate, where a request can finish before submit() returns.
+        val replies = ArrayDeque(listOf("Q1 — One: One?", "NO_MORE_QUESTIONS", "Summary: done."))
+        val instant = object : InferenceEngine by engine {
+            override suspend fun reply(request: InferenceRequest) = replies.removeFirst()
+        }
+        val interview = controller(CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())) { instant }
+        interview.start()
+        interview.submit(said("Hi"))
+        interview.submit(said("Yes"))
+        assertTrue(interview.state.value.noMoreQuestions)
+        interview.finish()
+        assertTrue(interview.session.finished)
+        assertFalse(interview.state.value.busy)
+        assertEquals(interview.session, saved.last())
+    }
+
+    @Test
+    fun theEventLogHoldsNoConversation() = test { interview ->
+        openRound(interview)
+        interview.submit(said("Blue"))
+        interview.finish()
+        runCurrent()
+        engine.fail(message = "echo My garage")
+        runCurrent()
+        assertTrue(log.events.value.isNotEmpty())
+        assertFalse(log.events.value.any { "garage" in it || "Blue" in it || "colour" in it })
+    }
+}
