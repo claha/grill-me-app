@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_too_short">That was too short. Speak a little longer.</string>
+    <string name="notice_no_speech">No speech was heard. Try again, a bit closer to the phone.</string>
+    <string name="notice_cannot_open">That interview could not be opened.</string>
+</resources>
