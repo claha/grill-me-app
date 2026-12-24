@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Grill Me launcher mark. 108dp adaptive layer; the group scales the 1024 artwork by 72/108
+     so it sits in the visible window. Also used as the monochrome (themed icon) layer. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.66667"
+        android:scaleY="0.66667">
+        <path
+            android:pathData="M210 563.8 C315.7 557.3 401.3 401 512 401 L812 401"
+            android:strokeColor="@color/ic_launcher_mark"
+            android:strokeWidth="28"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M226 397.3 C278.8 405.7 329.1 600.4 376.8 608.2 C424.4 616 462.4 475 512 475 L812 475"
+            android:strokeColor="@color/ic_launcher_mark"
+            android:strokeWidth="28"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M204 630.4 C249.8 623.9 283.6 475.7 334.9 467.6 C386.2 459.5 447.1 549 512 549 L812 549"
+            android:strokeColor="@color/ic_launcher_mark"
+            android:strokeWidth="28"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M218 475 C282.6 471.7 353.5 378.8 402.5 393.6 C451.5 408.4 471.9 623 512 623 L812 623"
+            android:strokeColor="@color/ic_launcher_mark"
+            android:strokeWidth="28"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M512 333.8 L512 690.2"
+            android:strokeColor="@color/ic_launcher_mark"
+            android:strokeWidth="26"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

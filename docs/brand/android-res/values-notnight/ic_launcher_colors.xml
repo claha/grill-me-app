@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon colours when the system is in light mode. Delete this file to keep the icon dark in both modes. -->
+<resources>
+    <color name="ic_launcher_background">#DCE3F9</color>
+    <color name="ic_launcher_mark">#1B2A52</color>
+</resources>

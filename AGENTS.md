@@ -19,7 +19,7 @@
 - **Distribution:** direct APK/internal installs; not Google Play initially.
 - **Dev environment (planned):** Nix flake + Gradle + Android SDK/NDK/CMake.
 - **Third-party code:** whisper.cpp JNI and patches are vendored from Hex (MIT); Matt Pocock's grilling skill is bundled. Keep the MIT attribution for both.
-- **Visual direction:** clean editorial "cue sheet" feel; cobalt/porcelain/ochre palette; bundled Instrument Serif + Space Grotesk fonts.
+- **Visual direction:** clean editorial "cue sheet" feel; the icon's navy/periwinkle palette in light and dark, following the system mode, dynamic color off; bundled Instrument Serif + Space Grotesk fonts. Exact colours: `docs/brand/README.md`.
 
 ## Domain vocabulary
 
@@ -30,6 +30,13 @@
 - **Transcript (raw / cleaned)**: local STT output. Raw is the source of truth; cleaned is deterministic Hex cleanup.
 - **Inference engine**: provider-neutral LLM backend seam (OpenAI-compatible first).
 - **Summary**: subject-aware final artifact generated when the user finishes.
+
+## Reference docs
+
+- `docs/specs/grilling-interview-app.md`: product spec, with user stories, domain model, inference-engine seam, test seams, and decided/open MVP questions
+- `docs/specs/android-nix-dev-environment.md`: Nix/flake Android dev-shell setup
+- `docs/specs/poc-reference.md`: what the proof of concept proved, plus pinned model, whisper.cpp, and audio values
+- `docs/brand/README.md`: icon, colours, and Android icon resources
 
 ## Agent skills
 
