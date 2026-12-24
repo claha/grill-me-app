@@ -26,7 +26,7 @@
 The app is currently a themed welcome screen; interviews are not built yet.
 
 ```bash
-nix develop -c ./gradlew assembleDebug lintDebug
+nix develop -c ./gradlew assembleDebug testDebugUnitTest lintDebug
 nix develop -c adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 

@@ -51,7 +51,7 @@ jobs:
       - name: Build and lint
         env:
           DEV_KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.DEV_KEYSTORE_PASSWORD || '' }}
-        run: nix develop -c ./gradlew --no-daemon assembleDebug lintDebug
+        run: nix develop -c ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug
 
       - run: cp app/build/outputs/apk/debug/app-debug.apk grill-me.apk
 
