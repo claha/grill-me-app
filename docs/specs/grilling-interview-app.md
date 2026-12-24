@@ -1,6 +1,6 @@
 # Grill Me — Product Spec (draft)
 
-> Migrated on 2026-12-24 from the Grill Me proof of concept in the `smart-home` repo. "The POC" below means that prototype: anything described as implemented exists there, not in this repo. Where POC behaviour and the **MVP readiness decisions** differ, the MVP decisions win. See also [POC reference](poc-reference.md), [dev environment](android-nix-dev-environment.md) and [brand](../brand/README.md).
+> Migrated on 2026-12-24 from the Grill Me proof of concept in the `smart-home` repo. "The POC" below means that prototype. The MVP is now built in this repo. Where the text below and the **MVP readiness decisions** at the end differ, the MVP decisions win, and the code wins over layout details taken from the POC. See also [POC reference](poc-reference.md), [dev environment](android-nix-dev-environment.md) and [brand](../brand/README.md).
 
 ## Problem Statement
 
@@ -151,7 +151,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
   - Bearer API key when provided; `x-opencode-session` stable session header for `opencode.ai` hosts.
   - Timeouts: connect 20 s, read 120 s, write 30 s.
   - Parse string or content-part array responses; surface HTTP/API error messages.
-  - Cleartext HTTP allowed for local endpoints in the POC; HTTPS default.
+  - Cleartext HTTP only for servers on the user's own network; HTTPS default. Those servers need no API key.
 - Settings persisted in app-private SharedPreferences:
   - endpoint, API key, model, stable OpenCode session id.
   - API key masked in UI, removable; removal clears memory and prefs.
@@ -160,7 +160,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 
 ### Inference engine abstraction (production direction)
 
-The POC currently calls `OpenAiClient` directly; that is acceptable while proving the loop, but the production app should introduce an **inference-engine seam** before or alongside the second provider.
+The app reaches the model only through the `InferenceEngine` interface. The OpenAI-compatible engine is the only one so far.
 
 - Keep the interview/session/round engine and speech pipeline independent of HTTP/provider-specific DTOs. They should accept an engine interface that sends a normalized request (system prompt + conversation turns, plus future tool/structured-output options) and returns a normalized reply/error.
 - Concrete engine implementations behind that seam:
@@ -171,7 +171,7 @@ The POC currently calls `OpenAiClient` directly; that is acceptable while provin
 - Engine interface/capabilities should expose at least: display name/kind, local vs remote, requires API key, supports model listing, supports tools (future), supports streaming (future), and availability/model lifecycle where relevant. Settings UI should render fields per selected engine (endpoint/key/model vs local model picker) rather than assuming every engine has a base URL and bearer token.
 - Normalize provider responses, error messages, cancellation, and timeouts into common app types so conversation state and user-facing notices do not leak provider-specific shapes.
 - Tests use a fake/in-memory engine implementing the same interface; provider-specific clients get their own mock-server tests (existing OpenAI-compatible seam is the first instance).
-- Migration order: keep OpenAI-compatible working, extract the current client behind the interface, then add one new engine type at a time (Ollama or on-device first depending on priority; Anthropic when needed). Do not build all providers speculatively.
+- Next: add one new engine type at a time (Ollama or on-device first depending on priority; Anthropic when needed). Do not build all providers speculatively.
 
 ### UI and platform decisions
 
@@ -200,7 +200,7 @@ The POC currently calls `OpenAiClient` directly; that is acceptable while provin
   - Canonical store is **app-private JSON** under `filesDir/sessions/<uuid>.json` via `SessionStore`, one file per session with `schemaVersion`, atomic temp-file + rename writes, and tolerant load/list/delete. No storage permissions or SAF required for live saving.
   - **Autosave as you go** after every transcript, question answer/index change, round send/response, notice/error, summary commit/result; active-round state (questions, raw reply, current index, answers) is persisted so an interrupted interview resumes exactly where it left off. Session title is derived from the first user message and falls back to "Untitled interview".
   - **Saved interviews screen** (top-bar history icon): lists sessions with status (In progress/Finished), message count, and updated time; tapping opens a finished session read-only or resumes an in-progress one; delete asks for confirmation and deleting the current session resets the interview screen; BackHandler returns to the interview.
-  - **Markdown export via Android share sheet** (`SessionMarkdown.render` + `SessionExport.shareMarkdown`): session transcript (plus open round state if unfinished) as Markdown text, so the user can send it to Drive, Obsidian, notes, or another app. Google Drive integration is intentionally via the system share sheet, not Drive API/OAuth.
+  - **Markdown export via Android share sheet** (`Session.toMarkdown` + `shareMarkdown`): session transcript (plus open round state if unfinished) as Markdown text, so the user can send it to Drive, Obsidian, notes, or another app. Google Drive integration is intentionally via the system share sheet, not Drive API/OAuth.
   - Settings remain persisted separately in SharedPreferences. App data backup stays off for the POC, so export is the portability path; SAF folder auto-export and other cloud/storage adapters remain future work behind a store/export seam.
 - Future tool harness should be separable: direct OpenAI-compatible mode remains usable without tools; optional OpenCode/homelab backend or tool-calling loop can provide websearch/fetch later without changing the core round/session engine.
 
@@ -225,7 +225,7 @@ Proposed seams (highest-value first; to be confirmed when grilling the spec):
 6. **Session storage/export seam:** JSON round-trip of messages/questions/answers/active-round state, atomic save/list/load/delete, corrupt/unreadable file tolerance, path/blank-id safety, Markdown rendering (finished and open-round variants), and saved-interviews UI open/delete-confirm/share callbacks with a fake store.
 7. **UI seam (Compose/instrumentation later):** one-question-at-a-time rendering with `n of N`, recommended answer display, voice-only controls (Talk/Stop/Skip/Send answers/Done), recording wave and transcribing indicator with a fake engine; manual hardware tests cover mic, permissions, AudioRecord, model download, and whisper.cpp decode.
 
-Prior art: the POC currently has no automated Android tests; sibling projects provide Nix/build conventions only. New pure Kotlin module tests should follow standard JUnit/JVM conventions, with Android instrumentation only where Compose UI or platform integration requires it. Speech/audio and LLM calls are replaced at seams in tests; device smoke tests stay manual.
+All of these are JVM tests, with Robolectric where Android or Compose is involved. Speech/audio and LLM calls are replaced at seams in tests; device smoke tests stay manual.
 
 ## Out of Scope
 
@@ -253,15 +253,15 @@ Prior art: the POC currently has no automated Android tests; sibling projects pr
   - Which second inference engine should be implemented after the OpenAI-compatible abstraction: Ollama-native, Anthropic, or on-device Gemma 4:e2b? What is the preferred local runtime/model packaging for the on-device option?
   - Should the Cleaned toggle remain, or is viewing cleaned text by default plus raw transcript storage enough?
 - **MVP readiness decisions:**
-  1. **Project/release identity — decided:** standalone public GitHub repo created at **`claha/grill-me-app`** (https://github.com/claha/grill-me-app); production application/package ID **`com.claha.grillme`**; initial distribution is direct APK/sideload/internal, **not Google Play initially** (store publishing can come later). Repo licence, signing-key ownership, and CI still to be finalized.
-  2. **Device/platform support — minSdk decided:** **minSdk 24 (Android 7.0)**, matching current AndroidX/Android Studio default for ~99%+ real-device coverage. Production code will need compatibility/desugaring for any API 26+ calls (e.g. `java.nio.file`, `java.time`) or avoid them. Still open: arm64-only vs extra ABIs/emulator; English-only STT for MVP vs multi-language; form-factor scope.
+  1. **Project/release identity — decided:** standalone public GitHub repo created at **`claha/grill-me-app`** (https://github.com/claha/grill-me-app); production application/package ID **`com.claha.grillme`**; initial distribution is direct APK/sideload/internal, **not Google Play initially** (store publishing can come later). CI is in place. The repo licence and the release signing key are still open.
+  2. **Device/platform support — minSdk decided:** **minSdk 24 (Android 7.0)**, matching current AndroidX/Android Studio default for ~99%+ real-device coverage. The code avoids API 26+ calls such as `java.nio.file` and `java.time`, so no desugaring is needed. The MVP is arm64 only and English only, for phones.
   3. **MVP feature boundary:** in v1: voice-only capture, on-device whisper STT, AI follow-up rounds, summary, saved interviews, Markdown share, settings. Out for v1: text editing/redo, TTS, websearch/fetch tools, cloud sync, accounts, non-OpenAI-compatible engines, SAF folder export.
   4. **Voice-only vs correction — decided:** MVP has **no edit or redo** of transcripts/answers, so no Back button either; transcripts auto-submit on completion. A correction/redo affordance may be considered later.
-  5. **Inference MVP implementation:** build the `InferenceEngine` seam now with only the OpenAI-compatible engine behind it (recommended); default endpoint/provider/model onboarding; cleartext HTTP for local endpoints (opt-in vs allowed); API-key storage (currently plaintext SharedPreferences — move to Android Keystore/encrypted storage for production).
-  6. **Failure/retry behaviour:** what happens when the LLM request fails after a round is submitted (currently the round is cleared and a notice is shown); whether users can retry the last request, preserve the failed round, or continue from saved history; model-download failure/resume and low-storage handling.
-  7. **Session UX:** launch destination (new interview vs saved interviews vs resume last in-progress session); whether in-progress sessions auto-resume on reopen; discard-current-session affordance; session rename/search later or out of scope; confirm JSON files remain the storage implementation for MVP or move to Room/SQLite.
-  8. **Export:** confirm Markdown share sheet is enough for MVP, or add `.md` file via `ACTION_CREATE_DOCUMENT` and/or a persisted folder target; decide whether raw, cleaned, or both transcripts are exported.
-  9. **Quality/release engineering:** automated test baseline (session/round state machine, parser, store/Markdown, engine client with fake/mock), CI/build pipeline, versioning, crash/analytics policy (or explicitly none), privacy policy, and on-device smoke-test device matrix. (Play Data Safety form is deferred while not publishing to Google Play.)
-  10. **Branding assets — icon and palette decided:** see [brand](../brand/README.md). Still to do: wire the adaptive icon into the app module and check it on a device, splash screen, launcher label `Grill Me`, and the open colour questions listed there.
-  - Proposed MVP cut: Android arm64, minSdk 24 / compile+target 37, package `com.claha.grillme`, English-only voice capture, on-device whisper model download, OpenAI-compatible engine behind the new engine seam, app-private JSON autosave + Saved interviews list (open/delete/resume) + Markdown share, summary, settings with encrypted API key; no edit/redo. Defer TTS, tools, additional engines, SAF folder sync, and cloud APIs.
+  5. **Inference — decided:** the `InferenceEngine` seam with only the OpenAI-compatible engine behind it. The API key is encrypted with an Android Keystore key. Plain http is refused except on the user's own network.
+  6. **Failure and retry — decided:** answers are kept when a request fails, also across a restart, and **Try again** repeats the same request. An interrupted model download resumes; too little storage is reported before downloading.
+  7. **Session UX — decided:** the app opens on the welcome screen, which offers **Continue** for the newest unfinished interview. Leaving the app while recording stops the recording and transcribes it. One recording is at most 30 minutes. Storage stays JSON files. No rename or search.
+  8. **Export — decided:** the Android share sheet, with cleaned wording. Long interviews are shared as a `.md` file.
+  9. **Quality — partly decided:** JVM tests for every seam, and CI that builds, tests and lints. No analytics or crash reporting. Interviews and the API key are left out of Android backups and device transfer. Still open: versioning, a release signing key, a privacy policy, and which phones to test on.
+  10. **Branding assets — icon and palette decided:** see [brand](../brand/README.md). The adaptive icon, splash screen and launcher label are in the app. The open colour questions are listed there.
+  - MVP cut, as built: Android arm64, minSdk 24 / compile+target 37, package `com.claha.grillme`, English-only voice capture, on-device whisper model download, OpenAI-compatible engine behind the new engine seam, app-private JSON autosave + Saved interviews list (open/delete/resume) + Markdown share, summary, settings with encrypted API key; no edit/redo. Defer TTS, tools, additional engines, SAF folder sync, and cloud APIs.
 - Native app argument vs desktop Hex + OpenCode + grilling skill: native app is justified for phone-first voice-only capture, local STT, one-question-at-a-time round UX, storage choices, and accessibility for users without a homelab/desktop stack. It may also optionally integrate with an OpenCode/homelab backend later rather than replacing it.

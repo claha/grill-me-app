@@ -245,6 +245,21 @@ class InterviewScreenTest {
     }
 
     @Test
+    fun systemBackAlsoAsksWhileRecording() {
+        show(interview(inRound).copy(dictation = DictationState.Transcribing))
+        pressBack()
+        tap("Close")
+        assertEquals(listOf("closeInterview()"), calls)
+
+        state = interview(inRound)
+        compose.waitForIdle()
+        pressBack()
+        assertEquals(listOf("closeInterview()", "closeInterview()"), calls)
+    }
+
+    private fun pressBack() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    @Test
     fun scrollsToTheNewestQuestion() {
         show(interview(session(*firstRoundSent, awaiting = Awaiting.Round)) { copy(busy = true) })
         state = interview(inRound)

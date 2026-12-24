@@ -46,7 +46,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.claha.grillme.R
-import com.claha.grillme.settings.Settings
 
 private enum class SettingsPage { Main, Models, Licences }
 
@@ -111,7 +110,7 @@ private fun MainSettings(
                     keyboardType = KeyboardType.Ascii,
                     imeAction = ImeAction.Done,
                 )
-                ModelList(state.settings, state.models, actions::fetchModels, onChoose = { onOpen(SettingsPage.Models) })
+                ModelList(state.canFetchModels, state.models, actions::fetchModels, onChoose = { onOpen(SettingsPage.Models) })
             }
             Section(stringResource(R.string.event_log)) { EventLog(state.events) }
             LicencesRow(onClick = { onOpen(SettingsPage.Licences) })
@@ -184,7 +183,7 @@ private fun ApiKey(apiKey: String, actions: SettingsActions) {
 }
 
 @Composable
-private fun ModelList(settings: Settings, models: ModelListState, onFetch: () -> Unit, onChoose: () -> Unit) {
+private fun ModelList(canFetch: Boolean, models: ModelListState, onFetch: () -> Unit, onChoose: () -> Unit) {
     // Someone who just asked for the list wants to see it. This holds the state from before asking.
     var asked by remember { mutableStateOf<ModelListState?>(null) }
     LaunchedEffect(models, asked) {
@@ -214,7 +213,7 @@ private fun ModelList(settings: Settings, models: ModelListState, onFetch: () ->
                     asked = models
                     onFetch()
                 },
-                enabled = settings.endpoint.isNotBlank() && settings.apiKey.isNotBlank(),
+                enabled = canFetch,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.fetch_models))

@@ -15,7 +15,7 @@
 - **Voice-only.** Out of scope for v1: text editing, redo, TTS, tools/websearch, cloud sync, accounts, extra inference engines.
 - **Package/app ID:** `com.claha.grillme`.
 - **Stack:** Kotlin, Jetpack Compose, Material 3; minSdk 24 (Android 7.0), compile/target 37.
-- **Inference:** OpenAI-compatible chat completions first, behind a planned provider-neutral `InferenceEngine` seam. Possible later engines: Ollama-native, Anthropic Messages API, on-device (e.g. Gemma 4:e2b).
+- **Inference:** OpenAI-compatible chat completions first, behind the provider-neutral `InferenceEngine` seam. Possible later engines: Ollama-native, Anthropic Messages API, on-device (e.g. Gemma 4:e2b).
 - **Distribution:** direct APK/internal installs; not Google Play initially.
 - **Dev environment:** Nix flake + Gradle + Android SDK/NDK/CMake. Keep SDK/NDK versions in step between `flake.nix` and `app/build.gradle.kts`.
 - **Third-party code:** whisper.cpp JNI and patches are vendored from Hex (MIT); Matt Pocock's grilling skill is bundled. Keep the MIT attribution for both.
@@ -23,16 +23,35 @@
 
 ## Build
 
-The app is currently a themed welcome screen; interviews are not built yet.
-
 ```bash
 nix develop -c ./gradlew assembleDebug testDebugUnitTest lintDebug
 nix develop -c adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Tests run on the JVM with Robolectric, so no phone or emulator is needed. They save screenshots to `app/build/screenshots`.
+
 Every push to `main` runs `.github/workflows/build.yml`, which builds the same way and replaces the APK at <https://github.com/claha/grill-me-app/releases/download/dev/grill-me.apk>. CI signs with a fixed development key (repo secrets `DEV_KEYSTORE_BASE64` and `DEV_KEYSTORE_PASSWORD`), so CI builds and local builds cannot be installed over each other.
 
 Nix only sees files git knows about, so `git add` new files before relying on them in the flake.
+
+## Code map
+
+Everything is under `app/src/main/java/com/claha/grillme/`:
+
+- `session/`: the domain model, JSON storage, Markdown export and sharing.
+- `interview/`: the interview state machine, the prompts and the round parser. Knows nothing about audio, HTTP or UI.
+- `inference/`: the `InferenceEngine` interface and the OpenAI-compatible engine.
+- `speech/`: model download, microphone, whisper.cpp and transcript cleanup. The native part is in `app/src/main/cpp`.
+- `settings/`: settings, with the API key encrypted by the Android Keystore.
+- `ui/`: Compose screens. Each takes a state and an actions interface, so it can be tested alone.
+- `AppViewModel.kt` joins these into screen state; `GrillMeApplication.kt` creates them. `GrillMeAppTest` runs the whole app against a local server.
+
+Rules that are easy to break:
+
+- Never log what the user said, what the model replied, or the API key. The event log is visible in the app.
+- The interview and speech live as long as the process, not the screen. Create one speech model and one settings store.
+- Do not use `java.time` or `java.nio.file`: they need Android 8.
+- Android's regular expressions are ICU, not Java's. Avoid constructs that only one of them accepts.
 
 ## Domain vocabulary
 

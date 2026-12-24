@@ -61,7 +61,7 @@ class InterviewController(
             failure = when (latest.awaiting) {
                 Awaiting.Nothing -> null
                 Awaiting.Round -> "The interviewer's reply never arrived. Try again to continue."
-                Awaiting.Summary -> "The summary was not finished. Try again, or keep talking."
+                Awaiting.Summary -> "The summary was not finished. Try again to get it."
             },
             // Only NO_MORE_QUESTIONS leaves an unfinished conversation without a round or a request.
             noMoreQuestions = latest.messages.isNotEmpty() && !latest.finished &&

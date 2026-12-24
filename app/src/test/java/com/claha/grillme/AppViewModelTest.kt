@@ -141,15 +141,32 @@ class AppViewModelTest {
     }
 
     @Test
-    fun backLeavesScreensThenTheInterviewThenTheApp() = runTest(dispatcher) {
+    fun backFromSettingsKeepsTheInterviewOpen() = runTest(dispatcher) {
         interview.state.value = InterviewState(session("a", 1))
         val model = viewModel()
         model.interviewActions.openSettings()
-        assertTrue(model.back())
+        model.back()
         assertEquals(Screen.Interview, model.screen.value)
-        assertTrue(model.back())
-        assertNull(interview.state.value.session)
-        assertFalse(model.back())
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun needsAKeyOnlyWhereTheServerDoes() = runTest(dispatcher) {
+        val model = viewModel()
+        settings.setModel("m1")
+        runCurrent()
+        assertFalse(model.interviewState.value.configured)
+        assertFalse(model.settingsState.value.canFetchModels)
+
+        engine.needsKey = false
+        settings.setEndpoint("http://192.168.1.5/v1")
+        runCurrent()
+        assertTrue(model.interviewState.value.configured)
+        assertTrue(model.settingsState.value.canFetchModels)
+
+        settings.setModel("")
+        runCurrent()
+        assertFalse(model.interviewState.value.configured)
     }
 
     @Test
@@ -244,7 +261,8 @@ class AppViewModelTest {
     private class FakeEngine : InferenceEngine {
         var listed = 0
         var failure: InferenceException? = null
-        override val info = EngineInfo("Fake", local = true, requiresApiKey = false, listsModels = true)
+        var needsKey = true
+        override val info get() = EngineInfo("Fake", local = !needsKey, requiresApiKey = needsKey, listsModels = true)
         override suspend fun reply(request: InferenceRequest) = "reply"
         override suspend fun listModels(): List<String> {
             listed++
