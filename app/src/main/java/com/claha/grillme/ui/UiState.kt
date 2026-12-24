@@ -11,7 +11,7 @@ data class InterviewUiState(
     val interview: InterviewState = InterviewState(),
     val dictation: DictationState = DictationState.Idle,
     val speechModel: SpeechModelState = SpeechModelState.Missing,
-    /** Endpoint, model and API key are all set. */
+    /** There is an endpoint and a model, and a key if the endpoint needs one. */
     val configured: Boolean = false,
     val showCleaned: Boolean = true,
     /** The newest unfinished interview, offered on the welcome screen. */
@@ -53,6 +53,8 @@ data class SettingsUiState(
     val settings: Settings = Settings(),
     val models: ModelListState = ModelListState.NotLoaded,
     val events: List<String> = emptyList(),
+    /** There is an endpoint, and a key if it needs one. */
+    val canFetchModels: Boolean = false,
 )
 
 sealed interface ModelListState {

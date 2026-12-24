@@ -10,8 +10,6 @@ data class Settings(
     /** Stable id that opencode.ai requires as a header. */
     val openCodeSessionId: String = "",
 ) {
-    val configured: Boolean get() = endpoint.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank()
-
     /** Keeps the key out of logs and crash reports. */
     override fun toString() = "Settings(endpoint=$endpoint, model=$model, apiKey=${if (apiKey.isBlank()) "none" else "set"})"
 

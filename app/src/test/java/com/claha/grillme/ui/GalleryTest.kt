@@ -136,6 +136,7 @@ class GalleryTest(private val phone: String, private val qualifiers: String, pri
                     settings = Settings(apiKey = "sk-0123456789abcdef"),
                     models = ModelListState.Loaded(listOf("deepseek-v4.1-flash", "glm-5")),
                     events = listOf("14:03:12  Speech model ready", "14:05:40  Request finished in 3.2 s"),
+                    canFetchModels = true,
                 ),
             ),
             "settings-picker" to {

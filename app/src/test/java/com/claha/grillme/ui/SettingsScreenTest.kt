@@ -32,7 +32,7 @@ class SettingsScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val calls = mutableListOf<String>()
-    private var state by mutableStateOf(SettingsUiState(Settings(endpoint = "https://a.test", model = "m1", apiKey = "secret")))
+    private var state by mutableStateOf(SettingsUiState(Settings(endpoint = "https://a.test", model = "m1", apiKey = "secret"), canFetchModels = true))
 
     private fun show() = compose.setContent { GrillMeTheme { SettingsScreen(state, recordCalls(calls)) } }
 
@@ -91,7 +91,7 @@ class SettingsScreenTest {
         compose.onNodeWithText("Remove API key").performClick()
         compose.onNodeWithText("Remove").performClick()
         assertEquals(listOf("removeApiKey()"), calls)
-        state = state.copy(settings = state.settings.copy(apiKey = ""))
+        state = state.copy(settings = state.settings.copy(apiKey = ""), canFetchModels = false)
         compose.waitForIdle()
         assertEquals("", shown("API key"))
         compose.onNodeWithText("Remove API key").assertDoesNotExist()

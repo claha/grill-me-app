@@ -1,6 +1,6 @@
 # Android Development Environment (Nix/Flake) — Draft Spec
 
-> Migrated on 2026-12-24 from the Grill Me proof of concept in the `smart-home` repo, where this setup was proven. The dev shell and Gradle build are set up in this repo; the native whisper.cpp build is not ported yet.
+> Migrated on 2026-12-24 from the Grill Me proof of concept in the `smart-home` repo, where this setup was proven. All of it, including the native whisper.cpp build, is set up in this repo.
 
 ## Problem Statement
 
@@ -66,7 +66,7 @@ The environment deliberately excludes Android Studio and the Android emulator; t
 - Gradle build configuration:
   - Android application plugin and Kotlin Compose plugin via the project build scripts.
   - compileSdk 37, targetSdk 37, buildToolsVersion 37.0.0.
-  - minSdk 24 (Android 7.0+). The POC was only built with minSdk 31, so expect to add core library desugaring or avoid newer APIs.
+  - minSdk 24 (Android 7.0+). The code avoids newer APIs instead of using core library desugaring.
   - ndkVersion 27.2.12479018.
   - Java 21 source/target compatibility and Kotlin JVM toolchain 21.
   - `abiFilters += "arm64-v8a"`.
@@ -94,13 +94,12 @@ Proposed test seams:
 - **Shell contract seam:** inside the dev shell, verify `java -version` reports 21, `gradle` is Gradle 9, `adb` is present, `cmake`/`ninja`/`patch` resolve, and `ANDROID_HOME` contains the platform, build-tools, and NDK directories. Also verify the shell hook writes the CMake-direction property.
 - **Manual device seam:** install the debug APK with `adb install -r` and smoke-test on an arm64 phone, ideally one near the Android 7.0 floor as well as a current one; microphone/STT hardware behavior is manual.
 
-There are no automated Android UI/native tests yet; this spec only covers environment/build verification.
+App tests, including the UI, run on the JVM with `testDebugUnitTest`. The native library is only tested on a phone.
 
 ## Out of Scope
 
 - Android Studio or Android emulator provisioning
 - Windows hosts
-- Automated CI workflows
 - Release signing, Play Store packaging, and bundle publishing
 - x86_64 or 32-bit Android ABIs
 - Bundling speech model weights into the APK

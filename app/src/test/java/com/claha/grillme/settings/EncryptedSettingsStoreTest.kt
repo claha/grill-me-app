@@ -64,7 +64,6 @@ class EncryptedSettingsStoreTest {
     fun startsWithTheDefaults() {
         val settings = store().settings.value
         assertEquals(Settings(openCodeSessionId = settings.openCodeSessionId), settings)
-        assertFalse(settings.configured)
     }
 
     @Test

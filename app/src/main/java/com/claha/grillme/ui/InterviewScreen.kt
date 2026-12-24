@@ -1,5 +1,6 @@
 package com.claha.grillme.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -70,16 +71,19 @@ private fun OpenInterview(
         if (session.activeRound == null) actions.finish() else confirmation = Confirmation.Finish
     }
 
+    val close = {
+        if (state.dictation == DictationState.Idle) {
+            actions.closeInterview()
+        } else {
+            confirmation = Confirmation.Discard
+        }
+    }
+    BackHandler(onBack = close)
+
     Page {
         TopBar(
             title = stringResource(R.string.app_name),
-            onBack = {
-                if (state.dictation == DictationState.Idle) {
-                    actions.closeInterview()
-                } else {
-                    confirmation = Confirmation.Discard
-                }
-            },
+            onBack = close,
             backLabel = stringResource(R.string.close_interview),
         ) {
             // With no more questions, the conversation itself offers Finish.

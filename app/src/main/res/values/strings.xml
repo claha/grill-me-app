@@ -31,7 +31,7 @@
     <string name="speech_failed_title">Speech recognition isn’t ready</string>
     <string name="speech_loading">Getting speech recognition ready…</string>
     <string name="provider_needed_title">Connect an AI provider</string>
-    <string name="provider_needed_text">The questions come from an AI service you choose. Add its address, your API key and a model.</string>
+    <string name="provider_needed_text">The questions come from an AI service you choose. Add its address, a model, and an API key if it needs one.</string>
 
     <!-- Interview -->
     <string name="close_interview">Close interview</string>
@@ -48,6 +48,9 @@
     <string name="no_more_title">That covers it.</string>
     <string name="no_more_text">The interviewer has no more questions. Add something if you like, or finish to get your summary.</string>
     <string name="save_failed">Not saved. Check that the phone has free space.</string>
+    <string name="notice_too_short">That was too short. Speak a little longer.</string>
+    <string name="notice_no_speech">No speech was heard. Try again, a bit closer to the phone.</string>
+    <string name="notice_cannot_open">That interview could not be opened.</string>
 
     <string name="talk">Talk</string>
     <string name="stop">Stop</string>

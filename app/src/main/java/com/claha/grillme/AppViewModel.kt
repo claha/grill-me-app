@@ -9,6 +9,7 @@ import com.claha.grillme.interview.Interview
 import com.claha.grillme.session.Session
 import com.claha.grillme.session.SessionRepository
 import com.claha.grillme.session.SessionSummary
+import com.claha.grillme.settings.Settings
 import com.claha.grillme.settings.SettingsStore
 import com.claha.grillme.speech.Dictation
 import com.claha.grillme.speech.DictationResult
@@ -66,17 +67,20 @@ class AppViewModel(
     /** Sessions to hand to the share sheet, which needs an activity. */
     val shares: Flow<Session> = shareRequests.receiveAsFlow()
 
+    /** The settings, and whether a server can be asked with them. */
+    private val connection = settings.settings.map { it to it.canConnect() }
+
     val interviewState: StateFlow<InterviewUiState> = combine(
         combine(interview.state, dictation.state, speechModel.state, ::Triple),
-        settings.settings,
+        connection,
         saved,
         notice,
-    ) { (interview, dictation, model), settings, saved, notice ->
+    ) { (interview, dictation, model), (settings, canConnect), saved, notice ->
         InterviewUiState(
             interview = interview,
             dictation = dictation,
             speechModel = model,
-            configured = settings.configured,
+            configured = canConnect && settings.model.isNotBlank(),
             showCleaned = settings.showCleaned,
             resumable = saved.sessions.firstUnfinished(),
             notice = notice,
@@ -84,8 +88,9 @@ class AppViewModel(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, InterviewUiState())
 
     val settingsState: StateFlow<SettingsUiState> =
-        combine(settings.settings, models, log.events, ::SettingsUiState)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState(settings.settings.value))
+        combine(connection, models, log.events) { (settings, canConnect), models, events ->
+            SettingsUiState(settings, models, events, canFetchModels = canConnect)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState(settings.settings.value))
 
     init {
         viewModelScope.launch { dictation.results.collect(::onDictated) }
@@ -100,6 +105,10 @@ class AppViewModel(
         }
         viewModelScope.launch { fetchModelsWhenSettingsSettle() }
     }
+
+    /** Servers on the user's own network usually have no key. */
+    private fun Settings.canConnect() =
+        endpoint.isNotBlank() && (apiKey.isNotBlank() || !engine().info.requiresApiKey)
 
     private suspend fun reloadSessions() {
         saved.value = SessionsUiState(sessions.list())
@@ -148,17 +157,9 @@ class AppViewModel(
     /** Keeps what was said when the app is left: Android silences the microphone in the background. */
     fun onAppHidden() = dictation.stop()
 
-    /** True if back was used up, false if the app should close. */
-    fun back(): Boolean = when {
-        mutableScreen.value != Screen.Interview -> {
-            mutableScreen.value = Screen.Interview
-            true
-        }
-        interview.state.value.session != null -> {
-            leaveInterview()
-            true
-        }
-        else -> false
+    /** From saved interviews or settings to where the user was. */
+    fun back() {
+        mutableScreen.value = Screen.Interview
     }
 
     val interviewActions = object : InterviewActions {
@@ -204,9 +205,7 @@ class AppViewModel(
             }
         }
 
-        override fun back() {
-            this@AppViewModel.back()
-        }
+        override fun back() = this@AppViewModel.back()
     }
 
     val settingsActions = object : SettingsActions {
@@ -216,9 +215,7 @@ class AppViewModel(
         override fun removeApiKey() = settings.setApiKey("")
         override fun fetchModels() = this@AppViewModel.fetchModels()
 
-        override fun back() {
-            this@AppViewModel.back()
-        }
+        override fun back() = this@AppViewModel.back()
     }
 
     private suspend fun fetchModelsWhenSettingsSettle() {
@@ -226,14 +223,13 @@ class AppViewModel(
             settings.settings.map { it.endpoint to it.apiKey }.distinctUntilChanged(),
             screen.map { it == Screen.Settings }.distinctUntilChanged(),
             ::Pair,
-        ).collectLatest { (connection, open) ->
+        ).collectLatest { (address, open) ->
             // Whatever was listed belongs to the previous endpoint or key.
-            if (connection != listedFor) {
+            if (address != listedFor) {
                 fetchJob?.cancel()
                 models.value = ModelListState.NotLoaded
             }
-            val (endpoint, key) = connection
-            if (open && models.value == ModelListState.NotLoaded && endpoint.isNotBlank() && key.isNotBlank()) {
+            if (open && models.value == ModelListState.NotLoaded && settings.settings.value.canConnect()) {
                 delay(FETCH_DELAY_MS)
                 fetchModels()
             }
