@@ -12,6 +12,7 @@ import com.claha.grillme.session.Awaiting
 import com.claha.grillme.session.Message
 import com.claha.grillme.session.Role
 import com.claha.grillme.session.Session
+import com.claha.grillme.session.toMarkdown
 import com.claha.grillme.speech.Transcript
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -322,6 +323,109 @@ class InterviewControllerTest {
         interview.finish()
         assertFalse(interview.state.value.noMoreQuestions)
         assertEquals(Awaiting.Summary, interview.session.awaiting)
+    }
+
+    @Test
+    fun theFirstRoundAndTheSummaryGiveTheTitle() = test { interview ->
+        openRound(interview, "**Title:** Garage makeover\n\n$ROUND")
+        assertEquals("Garage makeover", saved.last().title)
+        assertEquals(ROUND, interview.session.activeRound!!.rawReply)
+        assertFalse("Title:" in interview.session.toMarkdown())
+
+        interview.sendRound()
+        runCurrent()
+        assertEquals(Turn(Speaker.Assistant, ROUND), engine.requests.last().turns[1])
+        engine.answer("Title: Another title\n\nQ1 — Next: What now?")
+        runCurrent()
+        assertEquals("Garage makeover", interview.session.title)
+        assertEquals("Q1 — Next: What now?", interview.session.activeRound!!.rawReply)
+
+        interview.finish()
+        runCurrent()
+        engine.answer("Title: Garage becomes a workshop\n\nSummary: A workshop.")
+        runCurrent()
+        assertEquals("Garage becomes a workshop", saved.last().title)
+        assertEquals("Summary: A workshop.", interview.session.messages.last().raw)
+        assertFalse("Title:" in interview.session.toMarkdown())
+        assertEquals(3, engine.requests.size)
+        assertFalse(log.events.value.any { "makeover" in it || "workshop" in it })
+    }
+
+    @Test
+    fun repliesWithoutATitleKeepTheOneThereIs() = test { interview ->
+        openRound(interview)
+        assertEquals("My garage", interview.session.title)
+        // Leaves no trace of the first round in the messages, but this is still a later reply.
+        interview.finish()
+        runCurrent()
+        engine.fail()
+        runCurrent()
+        interview.submit(said("And the roof"))
+        runCurrent()
+        engine.answer("Title: Too late\n\n$ROUND")
+        runCurrent()
+        assertEquals("My garage", interview.session.title)
+
+        openRound(interview, "Title: Garage makeover\n\n$ROUND")
+        interview.finish()
+        runCurrent()
+        engine.answer("Summary: Done.")
+        runCurrent()
+        assertEquals("Garage makeover", interview.session.title)
+    }
+
+    @Test
+    fun laterRoundsOfAnOldInterviewGiveNoTitle() = test { interview ->
+        val messages = listOf(Message(Role.User, "Hi", "Hi", 1), Message(Role.Interviewer, "Q", at = 2), Message(Role.User, "A", "A", 3))
+        interview.open(Session("old", 1, 1, messages, awaiting = Awaiting.Round))
+        interview.retry()
+        runCurrent()
+        engine.answer("Title: Too late\n\n$ROUND")
+        runCurrent()
+        assertEquals("Hi", interview.session.title)
+        assertEquals(ROUND, interview.session.activeRound!!.rawReply)
+    }
+
+    @Test
+    fun aFirstReplyWithoutQuestionsLeavesTheOpeningWordsUntilTheSummary() = test { interview ->
+        for (reply in listOf("NO_MORE_QUESTIONS", "Title: Garage makeover\n\nNO_MORE_QUESTIONS")) {
+            openRound(interview, reply)
+            assertTrue(interview.state.value.noMoreQuestions)
+            assertEquals("My garage", interview.session.title)
+
+            interview.submit(said("One more thing"))
+            runCurrent()
+            engine.answer("Title: Too late\n\n$ROUND")
+            runCurrent()
+            assertEquals("My garage", interview.session.title)
+            assertEquals(ROUND, interview.session.activeRound!!.rawReply)
+
+            interview.finish()
+            runCurrent()
+            engine.answer("Title: Garage makeover\n\nSummary: Done.")
+            runCurrent()
+            assertEquals("Garage makeover", interview.session.title)
+        }
+    }
+
+    @Test
+    fun aTitleAloneIsAnEmptyReplyAndARetryStillSetsTheTitle() = test { interview ->
+        openRound(interview, "Title: Lost\n")
+        assertEquals("The interviewer sent an empty reply. Try again.", interview.state.value.failure)
+        assertEquals("My garage", interview.session.title)
+        interview.retry()
+        runCurrent()
+        engine.answer("Title: Garage makeover\n\n$ROUND")
+        runCurrent()
+        assertEquals("Garage makeover", interview.session.title)
+
+        interview.finish()
+        runCurrent()
+        engine.answer("Title: Lost\n\n ")
+        runCurrent()
+        assertEquals("The interviewer sent an empty reply. Try again.", interview.state.value.failure)
+        assertEquals(Awaiting.Summary, interview.session.awaiting)
+        assertEquals("Garage makeover", interview.session.title)
     }
 
     @Test

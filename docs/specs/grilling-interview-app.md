@@ -100,8 +100,9 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
   Session
     messages: ordered history of opening monologue, sent rounds, summary
     activeRound: Round?
+    generatedTitle: the model's title, if it gave one
   Round
-    rawReply: exact model reply for the round
+    rawReply: model reply for the round, without its title line
     questions: List<Question> of any length (no min/max cap)
     currentIndex: Int
     answers: Map<Int, RoundAnswer>
@@ -119,13 +120,15 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 - **Interviewer prompt = adapted from Matt's grilling skill.** `app/src/main/assets/interviewer.md` is the whole prompt, sent as it is. It keeps the method of the `grilling` skill from `mattpocock/skills`: the design tree, the whole frontier in one round, a recommended answer for every question, and ending only when the frontier is empty. It drops what assumes a coding agent (filesystem, tools, sub-agents, confirmation before acting) and adds what the app is and how to handle facts only the user knows. One prompt for every subject and no question-count cap. This replaces the earlier decision to ship the skill verbatim.
 - **Round return format:**
   - plain text; unlimited questions for the whole current frontier, one reply;
+  - `Title: <title>` as the first line of the first reply only;
   - `Q1 — <short title>: <question body>` (body may continue across lines/paragraphs);
   - `Recommended: <recommended answer>` on its own line;
   - blank lines between entries; `NO_MORE_QUESTIONS` when the frontier is empty.
+- **Titles come from the model, without extra requests.** The first reply and the summary reply each start with a `Title:` line of 3 to 6 words. The first gives the interview its title and the summary's replaces it, because by then the model knows what the interview was about. `TitledReply` removes the line before the reply is stored, so it is never shown, exported or sent back to the model. It accepts bold and quotation marks, and looks only at the first line that is not blank. A title line in a later round is removed and ignored, and one on a reply that asks nothing is not used. Without a generated title, the opening words are the title. Both are put on one line and shortened to 60 characters.
 - **Round parser** is tolerant: supports app format, Matt's original `❓ **Q1** - **Title**: ...` / `➡️ ...` format, markdown bold stripping, `---` separators, multi-line bodies, recommended answers, numbered-line fallback, unlimited questions, and whole-reply fallback as a single question when no structure is found. `NO_MORE_QUESTIONS` clears the round and shows a notice.
 - **Delivery UI** shows one question at a time in a card with `QUESTION n OF N`, title, body, and recommended answer. The **Talk/Stop** dictation control is a large circular button.
 - A round is sent automatically when all questions are Answered or Skipped, or immediately when the user presses **Send round**. A forced send marks remaining unanswered questions as skipped.
-- On send, all question/answer pairs for the round are serialized into **one combined user turn** (`Q1: ...\nA1: ...\n...`; skipped/unanswered become `(skipped)`) and sent in **one chat completions request** with system prompt + prior conversation history. The exact round reply is appended as the interviewer message at send time so sent rounds read chronologically in the conversation UI.
+- On send, all question/answer pairs for the round are serialized into **one combined user turn** (`Q1: ...\nA1: ...\n...`; skipped/unanswered become `(skipped)`) and sent in **one chat completions request** with system prompt + prior conversation history. The round reply, without its title line, is appended as the interviewer message at send time so sent rounds read chronologically in the conversation UI.
 - **Done & summarize** commits any answered questions from the active round (marking skipped/unanswered ones), sends the summary prompt + conversation history in one request, and displays the result as a Final Summary card. The summary uses facts only and chooses sections fitting the inferred subject.
 - **Finish / Done** actions: no more follow-up questions notice from `NO_MORE_QUESTIONS`; `Start interview` / `Start new interview` resets conversation and round state and starts the opening recording flow.
 - No TTS in the core iteration. Future TTS sits behind a speaker/output abstraction so it can speak questions/summary without coupling to interview state.
@@ -198,7 +201,7 @@ The app reaches the model only through the `InferenceEngine` interface. The Open
 - Recording status uses a short status line plus animation (wave/listening, spinner/transcribing); no provisional transcript bubble.
 - **Session storage & export** (implemented in POC):
   - Canonical store is **app-private JSON** under `filesDir/sessions/<uuid>.json` via `SessionStore`, one file per session with `schemaVersion`, atomic temp-file + rename writes, and tolerant load/list/delete. No storage permissions or SAF required for live saving.
-  - **Autosave as you go** after every transcript, question answer/index change, round send/response, notice/error, summary commit/result; active-round state (questions, raw reply, current index, answers) is persisted so an interrupted interview resumes exactly where it left off. Session title is derived from the first user message and falls back to "Untitled interview".
+  - **Autosave as you go** after every transcript, question answer/index change, round send/response, notice/error, summary commit/result; active-round state (questions, raw reply, current index, answers) is persisted so an interrupted interview resumes exactly where it left off. The session title is the model's, stored as the optional `generatedTitle`. Without one it is the first user message, and then "Untitled interview".
   - **Saved interviews screen** (top-bar history icon): lists sessions with status (In progress/Finished), message count, and updated time; tapping opens a finished session read-only or resumes an in-progress one; delete asks for confirmation and deleting the current session resets the interview screen; BackHandler returns to the interview.
   - **Markdown export via Android share sheet** (`Session.toMarkdown` + `shareMarkdown`): session transcript (plus open round state if unfinished) as Markdown text, so the user can send it to Drive, Obsidian, notes, or another app. Google Drive integration is intentionally via the system share sheet, not Drive API/OAuth.
   - Settings remain persisted separately in SharedPreferences. App data backup stays off for the POC, so export is the portability path; SAF folder auto-export and other cloud/storage adapters remain future work behind a store/export seam.

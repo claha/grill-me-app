@@ -52,6 +52,7 @@ class JsonSessionStoreTest {
             answers = listOf(Answer.Spoken("uh the garage", "The garage."), Answer.Skipped, Answer.Unanswered),
         ),
         awaiting = Awaiting.Summary,
+        generatedTitle = "Garage makeover",
     )
 
     @Test
@@ -62,6 +63,10 @@ class JsonSessionStoreTest {
             val session = full.copy(awaiting = awaiting, activeRound = null, messages = emptyList())
             store.save(session)
             assertEquals(session, store.load(session.id))
+        }
+        for (title in listOf(null, "")) {
+            store.save(full.copy(generatedTitle = title))
+            assertEquals(title, store.load(full.id)!!.generatedTitle)
         }
     }
 
@@ -83,6 +88,20 @@ class JsonSessionStoreTest {
             Awaiting.Round,
         )
         assertEquals(expected, store.load("v1"))
+        assertEquals("Hi", store.list().single().title)
+    }
+
+    @Test
+    fun aGeneratedTitleReplacesTheOpeningWords() {
+        fun title(generated: String?) = session(said = "So I want to").copy(generatedTitle = generated).title
+        assertEquals("So I want to", title(null))
+        assertEquals("So I want to", title(" "))
+        assertEquals("Garage makeover", title("Garage\n  makeover "))
+        assertEquals("a".repeat(60), title("a".repeat(60)))
+        assertEquals("a".repeat(59) + "…", title("a".repeat(61)))
+
+        store.save(session().copy(generatedTitle = "Garage makeover"))
+        assertEquals("Garage makeover", store.list().single().title)
     }
 
     @Test
@@ -185,7 +204,7 @@ class JsonSessionStoreTest {
         store.save(Session("silent", 1, 1))
         assertEquals(
             listOf(
-                SessionSummary(full.id, "Garage", full.updatedAt, finished = true, messageCount = 3),
+                SessionSummary(full.id, "Garage makeover", full.updatedAt, finished = true, messageCount = 3),
                 SessionSummary("silent", "Untitled interview", 1, finished = false, messageCount = 0),
             ),
             store.list(),
