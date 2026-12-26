@@ -4,9 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,6 +117,29 @@ private fun Introduction(
             Setup(state, actions, modifier = Modifier.padding(top = 16.dp))
         }
         Steps(modifier = Modifier.padding(top = 16.dp))
+        if (state.webSearchHint && !setupNeeded) {
+            WebSearchHint(actions::openWebSearchSettings, actions::dismissWebSearchHint)
+        }
+    }
+}
+
+@Composable
+private fun WebSearchHint(onTurnOn: () -> Unit, onDismiss: () -> Unit) {
+    Column {
+        Text(
+            stringResource(R.string.web_search_hint),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        // Buttons have 12 dp of their own space, so their text lines up with the line above.
+        FlowRow(modifier = Modifier.offset(x = (-12).dp)) {
+            TextButton(onClick = onTurnOn, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.web_search_turn_on))
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.dismiss))
+            }
+        }
     }
 }
 

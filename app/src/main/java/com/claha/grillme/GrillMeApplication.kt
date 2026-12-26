@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import com.claha.grillme.inference.InferenceEngine
 import com.claha.grillme.inference.OpenAiCompatibleEngine
+import com.claha.grillme.inference.Tool
 import com.claha.grillme.interview.InterviewController
 import com.claha.grillme.interview.InterviewPrompts
 import com.claha.grillme.session.JsonSessionStore
@@ -14,6 +15,8 @@ import com.claha.grillme.speech.Dictation
 import com.claha.grillme.speech.MicDictation
 import com.claha.grillme.speech.SpeechModel
 import com.claha.grillme.speech.WhisperSpeechModel
+import com.claha.grillme.web.ExaClient
+import com.claha.grillme.web.webTools
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +47,7 @@ class AppServices(
     private val speechModel: SpeechModel,
     private val dictation: Dictation,
     private val settings: SettingsStore,
+    private val exaUrl: String = ExaClient.URL,
 ) {
     private val sessions = SessionRepository(JsonSessionStore(File(context.filesDir, "sessions")))
 
@@ -53,11 +57,17 @@ class AppServices(
         prompts = InterviewPrompts(context.assets.open("interviewer.md").bufferedReader().use { it.readText() }),
         save = sessions::save,
         log = log,
+        tools = ::tools,
     )
+
+    private fun tools(said: List<String>): List<Tool> {
+        val settings = settings.settings.value
+        return if (settings.webSearch) webTools(ExaClient(settings.exaApiKey, exaUrl), said, log) else emptyList()
+    }
 
     /** Made for each request, so changed settings apply at once. */
     private fun engine(): InferenceEngine = settings.settings.value.let {
-        OpenAiCompatibleEngine(it.endpoint, it.apiKey, it.model, it.openCodeSessionId)
+        OpenAiCompatibleEngine(it.endpoint, it.apiKey, it.model, it.openCodeSessionId, log = log)
     }
 
     fun viewModel() =

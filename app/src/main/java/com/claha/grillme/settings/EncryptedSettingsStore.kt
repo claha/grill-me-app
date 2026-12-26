@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Settings in app-private preferences. Use one instance per app.
  *
- * The API key is decrypted once, when the store is created. After that everything is read from memory.
- * Setters take effect at once; the API key is encrypted and written on [background].
+ * The API keys are decrypted once, when the store is created. After that everything is read from memory.
+ * Setters take effect at once; the API keys are encrypted and written on [background].
  */
 class EncryptedSettingsStore internal constructor(
     private val preferences: SharedPreferences,
@@ -48,42 +48,63 @@ class EncryptedSettingsStore internal constructor(
         preferences.edit { putBoolean(SHOW_CLEANED, showCleaned) }
     }
 
-    override fun setApiKey(apiKey: String) {
-        // Pasted keys often come with a line break, which is not allowed in an HTTP header.
-        val key = apiKey.trim()
-        synchronized(lock) {
-            current.value = current.value.copy(apiKey = key)
-            if (key.isEmpty()) preferences.edit { remove(API_KEY) }
+    override fun setWebSearch(on: Boolean) = synchronized(lock) {
+        current.value = current.value.copy(webSearch = on, webSearchHint = current.value.webSearchHint && !on)
+        preferences.edit {
+            putBoolean(WEB_SEARCH, on)
+            putBoolean(WEB_SEARCH_HINT, current.value.webSearchHint)
         }
-        if (key.isNotEmpty()) background.execute { saveApiKey(key) }
     }
 
-    private fun saveApiKey(key: String) {
+    override fun dismissWebSearchHint() = synchronized(lock) {
+        current.value = current.value.copy(webSearchHint = false)
+        preferences.edit { putBoolean(WEB_SEARCH_HINT, false) }
+    }
+
+    override fun setApiKey(apiKey: String) = setSecret(API_KEY, apiKey, { it.apiKey }) { copy(apiKey = it) }
+
+    override fun setExaApiKey(apiKey: String) =
+        setSecret(EXA_API_KEY, apiKey, { it.exaApiKey }) { copy(exaApiKey = it) }
+
+    private fun setSecret(name: String, text: String, read: (Settings) -> String, change: Settings.(String) -> Settings) {
+        // Pasted keys often come with a line break, which is not allowed in an HTTP header.
+        val key = text.trim()
+        synchronized(lock) {
+            current.value = current.value.change(key)
+            if (key.isEmpty()) preferences.edit { remove(name) }
+        }
+        if (key.isNotEmpty()) background.execute { saveSecret(name, key, read) }
+    }
+
+    private fun saveSecret(name: String, key: String, read: (Settings) -> String) {
         // While typing, only the latest key is worth encrypting.
-        if (current.value.apiKey != key) return
+        if (read(current.value) != key) return
         val encrypted = try {
             cipher.encrypt(key)
         } catch (_: Exception) {
             null
         }
         synchronized(lock) {
-            if (current.value.apiKey != key) return
+            if (read(current.value) != key) return
             // If it cannot be encrypted it is not saved: it works until the app closes, then must be entered again.
-            preferences.edit { if (encrypted == null) remove(API_KEY) else putString(API_KEY, encrypted) }
+            preferences.edit { if (encrypted == null) remove(name) else putString(name, encrypted) }
         }
     }
 
     private fun read() = Settings(
         endpoint = preferences.getString(ENDPOINT, null) ?: Settings.DEFAULT_ENDPOINT,
         model = preferences.getString(MODEL, null) ?: Settings.DEFAULT_MODEL,
-        apiKey = readApiKey(),
+        apiKey = readSecret(API_KEY),
         showCleaned = preferences.getBoolean(SHOW_CLEANED, true),
         openCodeSessionId = preferences.getString(OPENCODE_SESSION, null) ?: createOpenCodeSessionId(),
+        webSearch = preferences.getBoolean(WEB_SEARCH, false),
+        exaApiKey = readSecret(EXA_API_KEY),
+        webSearchHint = preferences.getBoolean(WEB_SEARCH_HINT, true),
     )
 
     /** The saved text stays when it cannot be read, because the keystore can fail for a moment. */
-    private fun readApiKey(): String {
-        val encrypted = preferences.getString(API_KEY, null) ?: return ""
+    private fun readSecret(name: String): String {
+        val encrypted = preferences.getString(name, null) ?: return ""
         return try {
             cipher.decrypt(encrypted)
         } catch (_: Exception) {
@@ -102,6 +123,9 @@ class EncryptedSettingsStore internal constructor(
         const val MODEL = "model"
         const val API_KEY = "api_key_encrypted"
         const val SHOW_CLEANED = "show_cleaned"
+        const val WEB_SEARCH = "web_search"
+        const val WEB_SEARCH_HINT = "web_search_hint"
+        const val EXA_API_KEY = "exa_api_key_encrypted"
         const val OPENCODE_SESSION = "opencode_session_id"
     }
 }

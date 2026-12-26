@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.claha.grillme.session.Awaiting
 import com.claha.grillme.session.SessionSummary
@@ -71,6 +72,32 @@ class InterviewScreenTest {
         show(interview(null).copy(resumable = SessionSummary("garage", "", 0, false, 3)))
         compose.onNodeWithText("Untitled interview", substring = true).performClick()
         assertEquals(listOf("openSession(garage)"), calls)
+    }
+
+    @Test
+    fun welcomeMentionsWebSearch() {
+        show(interview(null).copy(webSearchHint = true))
+        compose.onNodeWithText("Turn on").performScrollTo().performClick()
+        compose.onNodeWithText("Dismiss").performScrollTo().performClick()
+        assertEquals(listOf("openWebSearchSettings()", "dismissWebSearchHint()"), calls)
+
+        val hint = "The interviewer can also look things up on the web."
+        // Setup comes first.
+        state = state.copy(configured = false)
+        compose.onNodeWithText(hint).assertDoesNotExist()
+        state = state.copy(configured = true)
+        compose.onNodeWithText(hint).assertExists()
+        state = state.copy(webSearchHint = false)
+        compose.onNodeWithText(hint).assertDoesNotExist()
+    }
+
+    @Test
+    fun saysWhenItLooksSomethingUp() {
+        show(interview(session(opening, awaiting = Awaiting.Round)) { copy(busy = true) })
+        compose.onNodeWithText("The interviewer is thinking…").assertIsDisplayed()
+        state = state.copy(interview = state.interview.copy(lookingUp = true))
+        compose.onNodeWithText("Looking something up…").assertIsDisplayed()
+        compose.onNodeWithText("The interviewer is thinking…").assertDoesNotExist()
     }
 
     @Test

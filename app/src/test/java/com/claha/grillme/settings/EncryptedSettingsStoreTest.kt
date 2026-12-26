@@ -209,4 +209,54 @@ class EncryptedSettingsStoreTest {
         assertEquals("sk-secret", store.settings.value.apiKey)
         assertEquals("m", store.settings.value.model)
     }
+
+    @Test
+    fun settingsFromBeforeWebSearchStillLoad() {
+        preferences.edit().putString("endpoint", "http://localhost/v1").putString("model", "m")
+            .putBoolean("show_cleaned", false).commit()
+        val settings = store().settings.value
+        assertEquals("http://localhost/v1", settings.endpoint)
+        assertFalse(settings.webSearch)
+        assertTrue(settings.webSearchHint)
+        assertEquals("", settings.exaApiKey)
+    }
+
+    @Test
+    fun remembersWebSearch() {
+        store().setWebSearch(true)
+        assertTrue(store().settings.value.webSearch)
+        assertFalse(store().settings.value.webSearchHint)
+        store().setWebSearch(false)
+        assertFalse(store().settings.value.webSearch)
+        assertFalse(store().settings.value.webSearchHint)
+    }
+
+    @Test
+    fun aDismissedHintStaysAway() {
+        store().setWebSearch(false)
+        assertTrue(store().settings.value.webSearchHint)
+        store().dismissWebSearchHint()
+        assertFalse(store().settings.value.webSearchHint)
+        assertFalse(store().settings.value.webSearch)
+    }
+
+    @Test
+    fun theExaKeyIsEncryptedAndKeptApart() {
+        val store = store()
+        store.setApiKey("sk-secret")
+        store.setExaApiKey(" exa-secret\n")
+        assertFalse(preferencesFile().contains("exa-secret"))
+        assertEquals("exa-secret", store().settings.value.exaApiKey)
+        assertEquals("sk-secret", store().settings.value.apiKey)
+
+        store.setExaApiKey("")
+        assertFalse(preferencesFile().contains("exa_api_key"))
+        assertEquals("sk-secret", store().settings.value.apiKey)
+    }
+
+    @Test
+    fun keysAreNotInTheText() {
+        val text = Settings(apiKey = "sk-secret", exaApiKey = "exa-secret").toString()
+        assertFalse(text, "secret" in text)
+    }
 }

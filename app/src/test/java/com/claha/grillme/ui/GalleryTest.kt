@@ -106,12 +106,17 @@ class GalleryTest(private val phone: String, private val qualifiers: String, pri
             ),
             interviewState("welcome-loading", interview(null).copy(speechModel = SpeechModelState.Loading)),
             interviewState("welcome-ready", interview(null)),
+            interviewState("welcome-web-search", interview(null).copy(webSearchHint = true)),
             interviewState("welcome-continue", interview(null).copy(resumable = saved[0])),
             interviewState("interview-opening", interview(session())),
             interviewState("interview-transcribing", interview(session()).copy(dictation = DictationState.Transcribing)),
             interviewState(
                 "interview-thinking",
                 interview(session(opening, awaiting = Awaiting.Round)) { copy(busy = true) },
+            ),
+            interviewState(
+                "interview-looking-up",
+                interview(session(opening, awaiting = Awaiting.Round)) { copy(busy = true, lookingUp = true) },
             ),
             interviewState("interview-first-question", interview(session(opening, round = secondRound))),
             interviewState("interview-question", interview(inRound).copy(notice = "No speech recognised. Try again.")),
@@ -138,6 +143,11 @@ class GalleryTest(private val phone: String, private val qualifiers: String, pri
                     events = listOf("14:03:12  Speech model ready", "14:05:40  Request finished in 3.2 s"),
                     canFetchModels = true,
                 ),
+            ),
+            settingsState("settings-web-search", SettingsUiState(startAtWebSearch = true)),
+            settingsState(
+                "settings-web-search-on",
+                SettingsUiState(Settings(webSearch = true, exaApiKey = "0123456789abcdef"), startAtWebSearch = true),
             ),
             "settings-picker" to {
                 ModelPicker(listOf("deepseek-v4.1-flash", "glm-5", "kimi-k3-instruct"), "glm-5", {}, {})

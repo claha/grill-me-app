@@ -5,11 +5,11 @@ import com.claha.grillme.inference.InferenceEngine
 import com.claha.grillme.inference.InferenceException
 import com.claha.grillme.inference.InferenceRequest
 import com.claha.grillme.inference.Speaker
+import com.claha.grillme.inference.Tool
 import com.claha.grillme.inference.Turn
 import com.claha.grillme.session.Answer
 import com.claha.grillme.session.Awaiting
 import com.claha.grillme.session.Message
-import com.claha.grillme.session.Question
 import com.claha.grillme.session.Role
 import com.claha.grillme.session.Round
 import com.claha.grillme.session.Session
@@ -34,6 +34,8 @@ class InterviewController(
     private val log: EventLog,
     private val now: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    /** What the interviewer can use in a round, given everything the user has said. Asked for each round. */
+    private val tools: (said: List<String>) -> List<Tool> = { emptyList() },
 ) : Interview {
     private val mutableState = MutableStateFlow(InterviewState())
     override val state: StateFlow<InterviewState> = mutableState.asStateFlow()
@@ -140,21 +142,14 @@ class InterviewController(
         )
     }
 
-    private fun Round.combined(text: (Answer.Spoken) -> String): String =
-        questions.indices.joinToString("\n") { index ->
-            val answer = (answers[index] as? Answer.Spoken)?.let(text) ?: "(skipped)"
-            "Q${index + 1}: ${questions[index].asked()}\nA${index + 1}: $answer"
-        }
-
-    private fun Question.asked() = if (title.isBlank()) body else "$title: $body"
-
     /** Saves [session] and asks the model for what it is awaiting. */
     private fun request(session: Session) {
         val number = ++requestNumber
         update(session) { it.copy(busy = true, failure = null, noMoreQuestions = false) }
         request = scope.launch {
             val reply = try {
-                engine().reply(session.toRequest())
+                val engine = engine()
+                engine.reply(session.toRequest(number, engine.info.supportsTools))
             } catch (e: Exception) {
                 // An engine may give up with a timeout, which is also a CancellationException.
                 if (e is CancellationException) ensureActive()
@@ -165,7 +160,7 @@ class InterviewController(
         }
     }
 
-    private fun Session.toRequest(): InferenceRequest {
+    private fun Session.toRequest(number: Int, canUseTools: Boolean): InferenceRequest {
         val summary = awaiting == Awaiting.Summary
         val turns = mutableListOf<Turn>()
         fun add(speaker: Speaker, text: String) {
@@ -182,8 +177,13 @@ class InterviewController(
             }
         }
         if (summary) add(Speaker.User, prompts.summaryRequest)
-        val system = if (summary) prompts.summary else prompts.interviewer
-        return InferenceRequest("${system.trimEnd()}\n\n${prompts.dates(now(), createdAt)}", turns)
+        val tools = if (summary || !canUseTools) emptyList() else tools(saidByUser())
+        val prompt = (if (summary) prompts.summary else prompts.interviewer).trimEnd()
+        val dates = prompts.dates(now(), createdAt)
+        if (tools.isEmpty()) return InferenceRequest("$prompt\n\n$dates", turns)
+        return InferenceRequest("$prompt\n\n${prompts.web}\n\n$dates", turns, tools) { running ->
+            if (number == requestNumber) mutableState.value = mutableState.value.copy(lookingUp = running)
+        }
     }
 
     private fun receive(session: Session, reply: String) {

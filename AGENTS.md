@@ -12,10 +12,11 @@
 
 ## MVP scope and decisions
 
-- **Voice-only.** Out of scope for v1: text editing, redo, TTS, tools/websearch, cloud sync, accounts, extra inference engines.
+- **Voice-only.** Out of scope for v1: text editing, redo, TTS, cloud sync, accounts, extra inference engines.
 - **Package/app ID:** `com.claha.grillme`.
 - **Stack:** Kotlin, Jetpack Compose, Material 3; minSdk 24 (Android 7.0), compile/target 37.
 - **Inference:** OpenAI-compatible chat completions first, behind the provider-neutral `InferenceEngine` seam. Possible later engines: Ollama-native, Anthropic Messages API, on-device (e.g. Gemma 4:e2b).
+- **Web search:** off by default. When on, the interviewer can search and read pages through Exa's hosted MCP server while it prepares a round, never for the summary. At most 6 tool calls per round. A failing search, or a server that rejects tools, must still give a round. No other tools or search services.
 - **Distribution:** direct APK/internal installs; not Google Play initially.
 - **Dev environment:** Nix flake + Gradle + Android SDK/NDK/CMake. Keep SDK/NDK versions in step between `flake.nix` and `app/build.gradle.kts`.
 - **Third-party code:** whisper.cpp JNI and patches are vendored from Hex (MIT); the interviewer prompt is adapted from Matt Pocock's grilling skill (MIT). Keep the MIT attribution for both.
@@ -40,15 +41,17 @@ Everything is under `app/src/main/java/com/claha/grillme/`:
 
 - `session/`: the domain model, JSON storage, Markdown export and sharing.
 - `interview/`: the interview state machine, the prompts and the round parser. Knows nothing about audio, HTTP or UI. The interviewer prompt is in `app/src/main/assets/interviewer.md`.
-- `inference/`: the `InferenceEngine` interface and the OpenAI-compatible engine.
+- `inference/`: the `InferenceEngine` interface and the OpenAI-compatible engine, which also runs the tools a request offers.
+- `web/`: the Exa client, and the search and page tools. Knows nothing about the interview or the UI.
 - `speech/`: model download, microphone, whisper.cpp and transcript cleanup. The native part is in `app/src/main/cpp`.
-- `settings/`: settings, with the API key encrypted by the Android Keystore.
+- `settings/`: settings, with the API keys encrypted by the Android Keystore.
 - `ui/`: Compose screens. Each takes a state and an actions interface, so it can be tested alone.
 - `AppViewModel.kt` joins these into screen state; `GrillMeApplication.kt` creates them. `GrillMeAppTest` runs the whole app against a local server.
 
 Rules that are easy to break:
 
-- Never log what the user said, what the model replied, or the API key. The event log is visible in the app.
+- Never log what the user said, what the model replied, what was searched for, read or found on the web, or an API key. The event log is visible in the app.
+- `web_fetch` may only open https addresses from a search result in the same round or from the user's own words. A page could otherwise make the model leak the conversation through an address.
 - The interview and speech live as long as the process, not the screen. Create one speech model and one settings store.
 - Do not use `java.time` or `java.nio.file`: they need Android 8.
 - Android's regular expressions are ICU, not Java's. Avoid constructs that only one of them accepts.
@@ -61,6 +64,7 @@ Rules that are easy to break:
 - **Question / Recommended answer**: one prompt in a round, plus the interviewer's recommendation.
 - **Transcript (raw / cleaned)**: local STT output. Raw is the source of truth; cleaned is deterministic Hex cleanup.
 - **Inference engine**: provider-neutral LLM backend seam (OpenAI-compatible first).
+- **Tool**: something the model can use while it prepares a round, such as a web search. The engine runs it.
 - **Summary**: subject-aware final artifact generated when the user finishes.
 
 ## Reference docs

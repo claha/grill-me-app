@@ -18,6 +18,8 @@ data class InterviewUiState(
     val resumable: SessionSummary? = null,
     /** A passing problem such as "No speech recognised". */
     val notice: String? = null,
+    /** Mention web search on the welcome screen. */
+    val webSearchHint: Boolean = false,
 )
 
 interface InterviewActions {
@@ -37,6 +39,10 @@ interface InterviewActions {
     fun downloadSpeechModel()
     fun setShowCleaned(showCleaned: Boolean)
     fun openSettings()
+
+    /** Settings, at the web search section. */
+    fun openWebSearchSettings()
+    fun dismissWebSearchHint()
     fun openSessions()
 }
 
@@ -55,6 +61,8 @@ data class SettingsUiState(
     val events: List<String> = emptyList(),
     /** There is an endpoint, and a key if it needs one. */
     val canFetchModels: Boolean = false,
+    /** Begin at the web search section instead of at the top. */
+    val startAtWebSearch: Boolean = false,
 )
 
 sealed interface ModelListState {
@@ -70,5 +78,9 @@ interface SettingsActions {
     fun setApiKey(apiKey: String)
     fun removeApiKey()
     fun fetchModels()
+    fun setWebSearch(on: Boolean)
+
+    /** Blank removes the key. */
+    fun setExaApiKey(apiKey: String)
     fun back()
 }

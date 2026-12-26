@@ -2,6 +2,7 @@ package com.claha.grillme.interview
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,5 +29,12 @@ class InterviewPromptsTest {
     fun summaryPromptAsksForATitleBeforeTheSummary() {
         val summary = InterviewPrompts(text).summary
         assertTrue(summary.indexOf("\"Title: <title>\"") in 0 until summary.indexOf("\"Summary: <1-2 sentences>\""))
+    }
+
+    @Test
+    fun theWebPromptIsKeptApart() {
+        val prompts = InterviewPrompts(text)
+        assertTrue(prompts.web.startsWith("You can search the web and read pages."))
+        assertFalse(prompts.web in prompts.interviewer || prompts.web in prompts.summary)
     }
 }

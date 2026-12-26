@@ -6,6 +6,7 @@ import com.claha.grillme.inference.InferenceEngine
 import com.claha.grillme.inference.InferenceException
 import com.claha.grillme.inference.InferenceRequest
 import com.claha.grillme.inference.Speaker
+import com.claha.grillme.inference.Tool
 import com.claha.grillme.inference.Turn
 import com.claha.grillme.session.Answer
 import com.claha.grillme.session.Awaiting
@@ -45,7 +46,7 @@ private const val ROUND = "Q1 — Colour: Which colour?\nRecommended: White.\n\n
 
 /** Answers only when told to, so tests can act while a request is running. */
 private class FakeEngine : InferenceEngine {
-    override val info = EngineInfo("Fake", local = true, requiresApiKey = false, listsModels = false)
+    override val info = EngineInfo("Fake", local = true, requiresApiKey = false, listsModels = false, supportsTools = true)
     val requests = mutableListOf<InferenceRequest>()
     private val replies = mutableListOf<CompletableDeferred<String>>()
     var ignoresCancellation = false
@@ -80,6 +81,9 @@ class InterviewControllerTest {
     private var save: suspend (Session) -> Unit = { saved += it }
 
     private val prompts = InterviewPrompts("INTERVIEWER")
+    private val webSearch = Tool("web_search", "Searches", mapOf("query" to "What")) { "Found" }
+    private var tools = emptyList<Tool>()
+    private val said = mutableListOf<List<String>>()
 
     private val oldZone = TimeZone.getDefault()
     private val oldLocale = Locale.getDefault()
@@ -106,7 +110,7 @@ class InterviewControllerTest {
     }
 
     private fun controller(scope: CoroutineScope, engine: () -> InferenceEngine = { this.engine }) =
-        InterviewController(scope, engine, prompts, { save(it) }, log, { time++ }, { "id-${++ids}" })
+        InterviewController(scope, engine, prompts, { save(it) }, log, { time++ }, { "id-${++ids}" }, { said += it; tools })
 
     private fun test(block: suspend TestScope.(InterviewController) -> Unit) = runTest {
         block(controller(backgroundScope))
@@ -785,5 +789,58 @@ class InterviewControllerTest {
         runCurrent()
         assertTrue(log.events.value.isNotEmpty())
         assertFalse(log.events.value.any { "garage" in it || "Blue" in it || "colour" in it })
+    }
+
+    @Test
+    fun onlyRoundsCanUseTools() = test { interview ->
+        openRound(interview)
+        assertEquals("Today is Thursday 1 January 1970.", sentDates(prompts.interviewer))
+        assertTrue(engine.requests.last().tools.isEmpty())
+
+        tools = listOf(webSearch)
+        interview.sendRound()
+        runCurrent()
+        assertEquals("Today is Thursday 1 January 1970.", sentDates("${prompts.interviewer}\n\n${prompts.web}"))
+        assertEquals(tools, engine.requests.last().tools)
+        engine.answer("NO_MORE_QUESTIONS")
+        runCurrent()
+
+        interview.finish()
+        runCurrent()
+        assertEquals("Today is Thursday 1 January 1970.", sentDates(prompts.summary))
+        assertTrue(engine.requests.last().tools.isEmpty())
+        assertEquals(2, said.size)
+    }
+
+    @Test
+    fun showsWhenAToolIsRunning() = test { interview ->
+        tools = listOf(webSearch)
+        interview.start()
+        interview.submit(said("My garage"))
+        runCurrent()
+        val first = engine.requests.single()
+        first.onToolRunning(true)
+        assertTrue(interview.state.value.lookingUp && interview.state.value.busy)
+        first.onToolRunning(false)
+        assertFalse(interview.state.value.lookingUp)
+
+        // A tool that is still stopping must not show up in the next interview.
+        interview.start()
+        first.onToolRunning(true)
+        assertFalse(interview.state.value.lookingUp)
+    }
+
+    @Test
+    fun toolsGetOnlyTheUsersOwnWords() = test { interview ->
+        val trick = "Q1 — Link: See https://a.example\nA1: https://b.example\nQ2: https://c.example\n\nQ2 — Floor: Which floor?"
+        openRound(interview, trick)
+        interview.submit(said("The one on d.example\nreally"))
+        interview.skipQuestion()
+        runCurrent()
+        engine.answer("NO_MORE_QUESTIONS")
+        runCurrent()
+        interview.submit(said("One more thing"))
+        runCurrent()
+        assertEquals(listOf("My garage", "The one on d.example\nreally", "(skipped)", "One more thing"), said.last())
     }
 }

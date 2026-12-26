@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -21,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,10 +34,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -46,6 +51,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.claha.grillme.R
+import com.claha.grillme.settings.Settings
+import kotlin.math.roundToInt
 
 private enum class SettingsPage { Main, Models, Licences }
 
@@ -53,11 +60,28 @@ private enum class SettingsPage { Main, Models, Licences }
 fun SettingsScreen(state: SettingsUiState, actions: SettingsActions) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
     val scroll = rememberScrollState()
+    var webSearchTop by remember { mutableStateOf<Int?>(null) }
+    // Where the page was scrolled to for the user. It follows the section, which moves when the list of
+    // models arrives above it, until the user scrolls.
+    var scrolledTo by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(state.startAtWebSearch, webSearchTop) {
+        val top = webSearchTop
+        if (state.startAtWebSearch && top != null && (scrolledTo ?: scroll.value) == scroll.value) {
+            scroll.scrollTo(top)
+            scrolledTo = scroll.value
+        }
+    }
     if (page != SettingsPage.Main) {
         BackHandler { page = SettingsPage.Main }
     }
     when (page) {
-        SettingsPage.Main -> MainSettings(state, actions, scroll, onOpen = { page = it })
+        SettingsPage.Main -> MainSettings(
+            state,
+            actions,
+            scroll,
+            onOpen = { page = it },
+            onWebSearchPlaced = { webSearchTop = it },
+        )
         SettingsPage.Models -> ModelPicker(
             ids = (state.models as? ModelListState.Loaded)?.ids.orEmpty(),
             selected = state.settings.model,
@@ -77,6 +101,7 @@ private fun MainSettings(
     actions: SettingsActions,
     scroll: ScrollState,
     onOpen: (SettingsPage) -> Unit,
+    onWebSearchPlaced: (Int) -> Unit,
 ) {
     Page {
         TopBar(stringResource(R.string.settings), onBack = actions::back)
@@ -101,7 +126,19 @@ private fun MainSettings(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Next,
                 )
-                ApiKey(state.settings.apiKey, actions)
+                ApiKey(
+                    apiKey = state.settings.apiKey,
+                    onChange = actions::setApiKey,
+                    onRemove = actions::removeApiKey,
+                    label = stringResource(R.string.api_key),
+                    help = stringResource(R.string.api_key_help),
+                    show = stringResource(R.string.show_api_key),
+                    hide = stringResource(R.string.hide_api_key),
+                    remove = stringResource(R.string.remove_api_key),
+                    removeTitle = stringResource(R.string.remove_api_key_title),
+                    removeText = stringResource(R.string.remove_api_key_text),
+                    imeAction = ImeAction.Next,
+                )
                 SettingField(
                     value = state.settings.model,
                     onValueChange = actions::setModel,
@@ -112,6 +149,11 @@ private fun MainSettings(
                 )
                 ModelList(state.canFetchModels, state.models, actions::fetchModels, onChoose = { onOpen(SettingsPage.Models) })
             }
+            WebSearch(
+                state.settings,
+                actions,
+                modifier = Modifier.onPlaced { onWebSearchPlaced(it.positionInParent().y.roundToInt()) },
+            )
             Section(stringResource(R.string.event_log)) { EventLog(state.events) }
             LicencesRow(onClick = { onOpen(SettingsPage.Licences) })
         }
@@ -119,8 +161,8 @@ private fun MainSettings(
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+private fun Section(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(
             title,
             modifier = Modifier.semantics { heading() },
@@ -131,11 +173,62 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun ApiKey(apiKey: String, actions: SettingsActions) {
+private fun WebSearch(settings: Settings, actions: SettingsActions, modifier: Modifier = Modifier) {
+    Section(stringResource(R.string.web_search), modifier) {
+        Text(
+            stringResource(R.string.web_search_privacy),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(settings.webSearch, role = Role.Switch, onValueChange = actions::setWebSearch)
+                .heightIn(min = 56.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.web_search_switch),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Switch(checked = settings.webSearch, onCheckedChange = null)
+        }
+        ApiKey(
+            apiKey = settings.exaApiKey,
+            onChange = actions::setExaApiKey,
+            onRemove = { actions.setExaApiKey("") },
+            label = stringResource(R.string.exa_key),
+            help = stringResource(R.string.exa_key_help),
+            show = stringResource(R.string.show_exa_key),
+            hide = stringResource(R.string.hide_exa_key),
+            remove = stringResource(R.string.remove_exa_key),
+            removeTitle = stringResource(R.string.remove_exa_key_title),
+            removeText = stringResource(R.string.remove_exa_key_text),
+            imeAction = ImeAction.Done,
+        )
+    }
+}
+
+@Composable
+private fun ApiKey(
+    apiKey: String,
+    onChange: (String) -> Unit,
+    onRemove: () -> Unit,
+    label: String,
+    help: String,
+    show: String,
+    hide: String,
+    remove: String,
+    removeTitle: String,
+    removeText: String,
+    imeAction: ImeAction,
+) {
     val focus = LocalFocusManager.current
     var visible by remember { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
-    val toggleLabel = stringResource(if (visible) R.string.hide_api_key else R.string.show_api_key)
+    val toggleLabel = if (visible) hide else show
     val visibilityToggle = @Composable {
         TextButton(
             onClick = { visible = !visible },
@@ -148,12 +241,12 @@ private fun ApiKey(apiKey: String, actions: SettingsActions) {
     Column {
         SettingField(
             value = apiKey,
-            onValueChange = actions::setApiKey,
-            label = stringResource(R.string.api_key),
-            help = stringResource(R.string.api_key_help),
+            onValueChange = onChange,
+            label = label,
+            help = help,
             // The password type also turns off suggestions and learning, even while the key is shown.
             keyboardType = KeyboardType.Password,
-            imeAction = ImeAction.Next,
+            imeAction = imeAction,
             visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
             trailing = visibilityToggle.takeIf { apiKey.isNotEmpty() },
         )
@@ -162,19 +255,19 @@ private fun ApiKey(apiKey: String, actions: SettingsActions) {
                 onClick = { removing = true },
                 modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp),
             ) {
-                Text(stringResource(R.string.remove_api_key))
+                Text(remove)
             }
         }
     }
     if (removing) {
         ConfirmDialog(
-            title = stringResource(R.string.remove_api_key_title),
-            text = stringResource(R.string.remove_api_key_text),
+            title = removeTitle,
+            text = removeText,
             confirm = stringResource(R.string.remove),
             onConfirm = {
                 focus.clearFocus()
                 visible = false
-                actions.removeApiKey()
+                onRemove()
             },
             onDismiss = { removing = false },
             destructive = true,

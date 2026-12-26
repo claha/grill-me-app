@@ -98,6 +98,7 @@ internal fun InterviewDock(
 private fun InterviewUiState.status(microphoneDenied: Boolean): String = when {
     dictation is DictationState.Recording -> stringResource(R.string.status_listening)
     dictation == DictationState.Transcribing -> stringResource(R.string.status_transcribing)
+    interview.lookingUp -> stringResource(R.string.status_looking_up)
     interview.busy -> stringResource(
         if (interview.session?.awaiting == Awaiting.Summary) R.string.status_summary else R.string.status_thinking,
     )
