@@ -57,8 +57,10 @@ internal class WhisperDecoder(
     fun close() {
         if (thread.isShutdown) return
         thread.execute {
-            if (handle != 0L) engine.free(handle)
+            val model = handle
+            // Cleared first, so that [isLoaded] is never true for a model that is gone.
             handle = 0L
+            if (model != 0L) engine.free(model)
         }
         thread.shutdown()
         if (lastJob != 0L) engine.abort(lastJob)
