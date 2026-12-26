@@ -119,7 +119,7 @@ class GrillMeAppTest {
         settings.set(server)
         show()
         tap("Start interview")
-        reply("Q1 — Goal: What is it for?\nRecommended: A bike workshop.\n\nQ2 — Budget: How much?\nRecommended: 500 euro.")
+        reply("Title: Garage makeover\n\nQ1 — Goal: What is it for?\nRecommended: A bike workshop.\n\nQ2 — Budget: How much?\nRecommended: 500 euro.")
         say("I want to redo the garage.")
 
         waitFor("What is it for?")
@@ -137,19 +137,23 @@ class GrillMeAppTest {
         say("As little as possible.")
         waitFor("That covers it.")
         val answers = sent().last().second
+        compose.onNodeWithText("Title:", substring = true).assertDoesNotExist()
         assertTrue(answers, answers.contains("Fixing bikes.") && answers.contains("As little as possible."))
 
-        reply("Summary: The garage becomes a bike workshop.\n\nDecisions\n- Keep it cheap")
+        reply("Title: Cheap bike workshop\n\nSummary: The garage becomes a bike workshop.\n\nDecisions\n- Keep it cheap")
         tap("Finish")
         waitFor("The garage becomes a bike workshop.")
         assertEquals("system", sent().first().first)
+        compose.onNodeWithText("Title:", substring = true).assertDoesNotExist()
         compose.screenshot("app-summary")
 
         back()
         waitFor("Start interview")
         compose.onNodeWithText("Continue").assertDoesNotExist()
         tapIcon("Saved interviews")
-        waitFor("I want to redo the garage.")
+        waitFor("Cheap bike workshop")
+        compose.onNodeWithText("I want to redo the garage.", substring = true).assertDoesNotExist()
+        assertEquals(3, server.requestCount)
     }
 
     @Test
@@ -168,10 +172,12 @@ class GrillMeAppTest {
         val id = restarted.interviewState.value.resumable!!.id
         compose.runOnUiThread { restarted.interviewActions.openSession(id) }
         waitUntil { restarted.interviewState.value.interview.failure != null }
-        reply("Q1 — Mood: Quick or proper?\nRecommended: Quick.")
+        reply("Title: Quick weekday dinner\n\nQ1 — Mood: Quick or proper?\nRecommended: Quick.")
         compose.runOnUiThread { restarted.interviewActions.retry() }
         waitUntil { restarted.interviewState.value.interview.session?.activeRound != null }
         assertEquals("Dinner tonight.", sent().last().second)
+        compose.runOnUiThread { restarted.interviewActions.closeInterview() }
+        waitUntil { restarted.interviewState.value.resumable?.title == "Quick weekday dinner" }
     }
 
     @Test

@@ -186,24 +186,35 @@ class InterviewController(
     }
 
     private fun receive(session: Session, reply: String) {
+        val (title, text) = TitledReply.read(reply)
         val answered = session.copy(awaiting = Awaiting.Nothing)
         if (session.awaiting == Awaiting.Summary) {
-            if (reply.isBlank()) return fail(session, emptyReply())
+            if (text.isBlank()) return fail(session, emptyReply())
             log.add("Summary received")
-            update(answered.copy(messages = session.messages + Message(Role.Summary, reply, at = now()))) {
-                it.copy(busy = false)
-            }
+            val finished = answered.copy(
+                messages = session.messages + Message(Role.Summary, text, at = now()),
+                generatedTitle = title ?: session.generatedTitle,
+            )
+            update(finished) { it.copy(busy = false) }
             return
         }
-        when (val parsed = RoundParser.parse(reply)) {
+        when (val parsed = RoundParser.parse(text)) {
             RoundReply.NoMoreQuestions -> {
                 log.add("The interviewer has no more questions")
-                update(answered) { it.copy(busy = false, noMoreQuestions = true) }
+                // Blank rather than null, so that a later round is not taken for the first reply.
+                val done = answered.copy(generatedTitle = session.generatedTitle.orEmpty())
+                update(done) { it.copy(busy = false, noMoreQuestions = true) }
             }
             is RoundReply.Questions -> {
                 if (parsed.questions.isEmpty()) return fail(session, emptyReply())
                 log.add("Round received, questions: ${parsed.questions.size}")
-                update(answered.copy(activeRound = Round(reply, parsed.questions))) { it.copy(busy = false) }
+                // Interviews from before titles were stored can have rounds but no title.
+                val first = session.generatedTitle == null && session.messages.none { it.role == Role.Interviewer }
+                val asked = answered.copy(
+                    activeRound = Round(text, parsed.questions),
+                    generatedTitle = if (first) title.orEmpty() else session.generatedTitle,
+                )
+                update(asked) { it.copy(busy = false) }
             }
         }
     }

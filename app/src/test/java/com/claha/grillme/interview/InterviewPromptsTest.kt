@@ -18,7 +18,15 @@ class InterviewPromptsTest {
             "reply with exactly: NO_MORE_QUESTIONS",
             "An answer of \"(skipped)\"",
             "answers by voice",
+            "Title: <title of the interview>\n\nQ1 — ",
+            "Only your first reply has the title line.",
         )
         for (rule in rules) assertTrue(rule, rule in text)
+    }
+
+    @Test
+    fun summaryPromptAsksForATitleBeforeTheSummary() {
+        val summary = InterviewPrompts(text).summary
+        assertTrue(summary.indexOf("\"Title: <title>\"") in 0 until summary.indexOf("\"Summary: <1-2 sentences>\""))
     }
 }

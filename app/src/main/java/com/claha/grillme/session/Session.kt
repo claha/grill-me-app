@@ -9,14 +9,17 @@ data class Session(
     val activeRound: Round? = null,
     /** The reply the conversation is waiting for. Saved, so a failed or interrupted request can be retried. */
     val awaiting: Awaiting = Awaiting.Nothing,
+    /** The model's own title. Null until its first reply, blank when that reply gave none. */
+    val generatedTitle: String? = null,
 ) {
     val finished: Boolean get() = messages.any { it.role == Role.Summary }
 
-    /** The opening words, shortened to one line. Blank when nothing has been said. */
+    /** The model's title or else the opening words, shortened to one line. Blank when nothing has been said. */
     val title: String
         get() {
-            val opening = messages.firstOrNull { it.role == Role.User }?.text(cleaned = true).orEmpty()
-            val line = opening.replace(Regex("\\s+"), " ").trim()
+            val full = generatedTitle?.takeIf { it.isNotBlank() }
+                ?: messages.firstOrNull { it.role == Role.User }?.text(cleaned = true).orEmpty()
+            val line = full.replace(Regex("\\s+"), " ").trim()
             return if (line.length <= 60) line else line.take(59).trimEnd() + "…"
         }
 }

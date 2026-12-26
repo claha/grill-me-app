@@ -99,6 +99,7 @@ private fun Session.toJson() = JSONObject()
     .put("createdAt", createdAt)
     .put("updatedAt", updatedAt)
     .put("awaiting", awaiting.name)
+    .putOpt("generatedTitle", generatedTitle)
     .put("messages", messages.toJsonArray { it.toJson() })
     .putOpt("activeRound", activeRound?.toJson())
 
@@ -132,6 +133,7 @@ private fun JSONObject.toSession() = Session(
     messages = getJSONArray("messages").objects().map { it.toMessage() },
     activeRound = optJSONObject("activeRound")?.toRound(),
     awaiting = Awaiting.entries.find { it.name == optString("awaiting") } ?: Awaiting.Nothing,
+    generatedTitle = optionalString("generatedTitle"),
 )
 
 private fun JSONObject.toMessage() = Message(
@@ -139,7 +141,7 @@ private fun JSONObject.toMessage() = Message(
         Role.entries.find { it.name == name } ?: throw JSONException("Unknown role $name")
     },
     raw = getString("raw"),
-    clean = if (isNull("clean")) null else getString("clean"),
+    clean = optionalString("clean"),
     at = getLong("at"),
 )
 
@@ -173,6 +175,8 @@ private fun JSONObject.toAnswer(): Answer = when (optString("state")) {
     SKIPPED -> Answer.Skipped
     else -> Answer.Unanswered
 }
+
+private fun JSONObject.optionalString(name: String) = if (isNull(name)) null else getString(name)
 
 private fun <T> List<T>.toJsonArray(transform: (T) -> JSONObject) =
     JSONArray().also { array -> forEach { array.put(transform(it)) } }
