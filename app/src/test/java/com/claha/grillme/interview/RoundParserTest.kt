@@ -48,6 +48,23 @@ class RoundParserTest {
     )
 
     @Test
+    fun theExampleInTheSkill() = assertQuestions(
+        """
+        ❓ **Q1** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
+
+        ➡️ <your recommended answer>
+
+        ---
+
+        ❓ **Q2** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
+
+        ➡️ <your recommended answer>
+        """,
+        Question("<question title>", "<question body, might be multiple paragraphs, including multiple choices>", "<your recommended answer>"),
+        Question("<question title>", "<question body, might be multiple paragraphs, including multiple choices>", "<your recommended answer>"),
+    )
+
+    @Test
     fun headerVariants() {
         val expected = listOf(Question("Budget", "How much is it?", "A lot."))
         val headers = listOf(
