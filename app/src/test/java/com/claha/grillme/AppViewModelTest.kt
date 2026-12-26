@@ -170,6 +170,24 @@ class AppViewModelTest {
     }
 
     @Test
+    fun theWebSearchHintLeadsToItsSettingsAndEndsWhenTurnedOn() = runTest(dispatcher) {
+        val model = viewModel()
+        runCurrent()
+        assertTrue(model.interviewState.value.webSearchHint)
+        model.interviewActions.openWebSearchSettings()
+        runCurrent()
+        assertEquals(Screen.Settings, model.screen.value)
+        assertTrue(model.settingsState.value.startAtWebSearch)
+
+        model.settingsActions.setWebSearch(true)
+        model.settingsActions.setWebSearch(false)
+        model.interviewActions.openSettings()
+        runCurrent()
+        assertFalse(model.interviewState.value.webSearchHint)
+        assertFalse(model.settingsState.value.startAtWebSearch)
+    }
+
+    @Test
     fun hidingTheAppKeepsWhatWasSaid() = runTest(dispatcher) {
         viewModel().onAppHidden()
         assertEquals(listOf("stop"), calls)
@@ -256,6 +274,10 @@ class AppViewModelTest {
         override fun setModel(model: String) = settings.update { it.copy(model = model) }
         override fun setApiKey(apiKey: String) = settings.update { it.copy(apiKey = apiKey) }
         override fun setShowCleaned(showCleaned: Boolean) = settings.update { it.copy(showCleaned = showCleaned) }
+        override fun setWebSearch(on: Boolean) =
+            settings.update { it.copy(webSearch = on, webSearchHint = it.webSearchHint && !on) }
+        override fun setExaApiKey(apiKey: String) = settings.update { it.copy(exaApiKey = apiKey) }
+        override fun dismissWebSearchHint() = settings.update { it.copy(webSearchHint = false) }
     }
 
     private class FakeEngine : InferenceEngine {

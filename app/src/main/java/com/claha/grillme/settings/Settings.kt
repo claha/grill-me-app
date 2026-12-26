@@ -9,9 +9,18 @@ data class Settings(
     val showCleaned: Boolean = true,
     /** Stable id that opencode.ai requires as a header. */
     val openCodeSessionId: String = "",
+    /** Lets the interviewer search the web. Off until the user has read what is sent, and to whom. */
+    val webSearch: Boolean = false,
+    /** Optional. Raises the limit of the search service. */
+    val exaApiKey: String = "",
+    /** Whether to mention that web search exists. False for good once dismissed or turned on. */
+    val webSearchHint: Boolean = true,
 ) {
-    /** Keeps the key out of logs and crash reports. */
-    override fun toString() = "Settings(endpoint=$endpoint, model=$model, apiKey=${if (apiKey.isBlank()) "none" else "set"})"
+    /** Keeps the keys out of logs and crash reports. */
+    override fun toString() = "Settings(endpoint=$endpoint, model=$model, apiKey=${presence(apiKey)}, " +
+        "webSearch=$webSearch, exaApiKey=${presence(exaApiKey)})"
+
+    private fun presence(key: String) = if (key.isBlank()) "none" else "set"
 
     companion object {
         const val DEFAULT_ENDPOINT = "https://opencode.ai/inference/go/openai/v1"
@@ -19,7 +28,7 @@ data class Settings(
     }
 }
 
-/** Saved settings. The API key is encrypted at rest. */
+/** Saved settings. The API keys are encrypted at rest. */
 interface SettingsStore {
     val settings: StateFlow<Settings>
 
@@ -29,4 +38,11 @@ interface SettingsStore {
     /** Blank removes the key. */
     fun setApiKey(apiKey: String)
     fun setShowCleaned(showCleaned: Boolean)
+
+    /** Turning it on also ends the hint about it. */
+    fun setWebSearch(on: Boolean)
+
+    /** Blank removes the key. */
+    fun setExaApiKey(apiKey: String)
+    fun dismissWebSearchHint()
 }

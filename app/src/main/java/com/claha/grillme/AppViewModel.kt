@@ -63,6 +63,9 @@ class AppViewModel(
     /** The endpoint and key that [models] was fetched with. */
     private var listedFor: Pair<String, String>? = null
 
+    /** Settings was opened from the hint about web search. */
+    private val openedForWebSearch = MutableStateFlow(false)
+
     private val shareRequests = Channel<Session>(Channel.BUFFERED)
     /** Sessions to hand to the share sheet, which needs an activity. */
     val shares: Flow<Session> = shareRequests.receiveAsFlow()
@@ -84,12 +87,13 @@ class AppViewModel(
             showCleaned = settings.showCleaned,
             resumable = saved.sessions.firstUnfinished(),
             notice = notice,
+            webSearchHint = settings.webSearchHint && !settings.webSearch,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, InterviewUiState())
 
     val settingsState: StateFlow<SettingsUiState> =
-        combine(connection, models, log.events) { (settings, canConnect), models, events ->
-            SettingsUiState(settings, models, events, canFetchModels = canConnect)
+        combine(connection, models, log.events, openedForWebSearch) { (settings, canConnect), models, events, web ->
+            SettingsUiState(settings, models, events, canFetchModels = canConnect, startAtWebSearch = web)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, SettingsUiState(settings.settings.value))
 
     init {
@@ -140,6 +144,11 @@ class AppViewModel(
         }
     }
 
+    private fun showSettings(atWebSearch: Boolean) {
+        openedForWebSearch.value = atWebSearch
+        mutableScreen.value = Screen.Settings
+    }
+
     private fun leaveInterview() {
         dictation.cancel()
         notice.value = null
@@ -185,9 +194,9 @@ class AppViewModel(
         override fun downloadSpeechModel() = speechModel.download()
         override fun setShowCleaned(showCleaned: Boolean) = settings.setShowCleaned(showCleaned)
 
-        override fun openSettings() {
-            mutableScreen.value = Screen.Settings
-        }
+        override fun dismissWebSearchHint() = settings.dismissWebSearchHint()
+        override fun openSettings() = showSettings(atWebSearch = false)
+        override fun openWebSearchSettings() = showSettings(atWebSearch = true)
 
         override fun openSessions() {
             mutableScreen.value = Screen.Sessions
@@ -214,6 +223,8 @@ class AppViewModel(
         override fun setApiKey(apiKey: String) = settings.setApiKey(apiKey)
         override fun removeApiKey() = settings.setApiKey("")
         override fun fetchModels() = this@AppViewModel.fetchModels()
+        override fun setWebSearch(on: Boolean) = settings.setWebSearch(on)
+        override fun setExaApiKey(apiKey: String) = settings.setExaApiKey(apiKey)
 
         override fun back() = this@AppViewModel.back()
     }

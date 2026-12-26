@@ -43,6 +43,8 @@ data class InterviewState(
     val session: Session? = null,
     /** True while waiting for the model. What it is waiting for is in [Session.awaiting]. */
     val busy: Boolean = false,
+    /** While [busy]: the interviewer is using a tool, such as a web search. */
+    val lookingUp: Boolean = false,
     /** Why the last request failed, for the user. The session keeps its [Session.awaiting]. */
     val failure: String? = null,
     /** The interviewer has nothing more to ask. The user can add something or finish. */

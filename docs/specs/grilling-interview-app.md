@@ -17,9 +17,9 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 - The app parses the reply into a round and asks **one question at a time**, with progress (`QUESTION 1 OF N`), a round dictation button, skip, and force-send. When every question in the round is answered/skipped — or the user forces a send — all answers are sent to the model in **one request**, preserving token savings and grilling-skill rounds.
 - Recording shows a small animated wave driven by input level; transcription shows a small spinner. There is no live provisional transcript preview.
 - Sessions can end with a model-generated final summary shaped to the subject (workday debrief, multi-year history, project/renovation log, etc.).
-- Settings let the user configure the OpenAI-compatible endpoint, API key (persisted and removable), and model (with model discovery from the endpoint).
+- Settings let the user configure the OpenAI-compatible endpoint, API key (persisted and removable), and model (with model discovery from the endpoint), and turn on web search.
 - Production direction: inference sits behind a provider-agnostic **engine abstraction** so the app can add other backend types later — OpenAI-compatible (first), Ollama-native, Anthropic Messages API, or on-device local inference such as Gemma 4:e2b — without coupling the interview/round/session engine to one HTTP client.
-- The app preserves raw transcripts separately from deterministic cleaned transcripts, autosaves every session to app-private JSON storage as the interview progresses, and lets the user reopen, share as Markdown, or delete saved interviews from a Saved interviews screen. It is designed for future storage exports (SAF folder/Obsidian, other backends), optional TTS, and an optional tool harness (websearch/fetch) or OpenCode-backed mode.
+- The app preserves raw transcripts separately from deterministic cleaned transcripts, autosaves every session to app-private JSON storage as the interview progresses, and lets the user reopen, share as Markdown, or delete saved interviews from a Saved interviews screen. It is designed for future storage exports (SAF folder/Obsidian, other backends), optional TTS, and an optional OpenCode-backed mode.
 
 ## User Stories
 
@@ -55,7 +55,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 30. As a user, I want the interviewer's round format to be structured plain text so the app can reliably split it into one-question-at-a-time cards, including multi-line question bodies and recommended answers.
 31. As a user, I want the model to reply `NO_MORE_QUESTIONS` when the frontier is empty, so that the interview can conclude naturally.
 32. As a user, I want the interviewer to follow the grilling skill's rules: ask the whole currently answerable frontier in rounds, not dependent questions prematurely, and wait for answers before the next round.
-33. As a user, I want the interviewer to treat finding facts as its own job rather than asking me for things it could look up (once tools/harness support exists), while decisions remain mine.
+33. As a user, I want the interviewer to treat finding facts as its own job rather than asking me for things it could look up (when web search is on), while decisions remain mine.
 34. As a user, I want the final summary to be grounded in the conversation and shaped to my subject, so that I leave with a useful artifact.
 35. As a user, I want any answered questions from an unsent round committed before the final summary, so that my last answers are not dropped.
 36. As a user, I want to start a new interview cleanly after finishing one, so that previous sessions do not leak into the next.
@@ -76,7 +76,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 51. As a user, I want to export a session as Markdown, so that I can paste it into notes or an LLM workflow.
 52. As a user, I want future storage options such as saving to an Obsidian vault/folder via Android's folder picker or another backend, so that the app fits my note-taking system.
 53. As a user, I want optional text-to-speech later for questions and summaries, so that I can listen hands-free while keeping text always visible.
-54. As a user, I want optional tool-augmented investigation later (websearch/fetch or an OpenCode/homelab harness), so that the interviewer can look up facts it needs instead of asking me.
+54. As a user, I want to let the interviewer search the web and read pages, so that the interviewer can look up facts it needs instead of asking me.
 55. As a user without a homelab/desktop stack, I want the app to work standalone with just an OpenAI-compatible endpoint and local STT, so that the grilling experience is accessible to others.
 56. As a user with a homelab/OpenCode setup, I want the app to optionally use that as an engine/tool backend, so that I can reuse my existing skills and integrations.
 57. As a developer, I want the whole interviewer prompt, adapted from the grilling skill, to live in one asset, so that I can read and change it in one place without an override block that contradicts it.
@@ -117,7 +117,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
   - opening (or unstructured fallback turn): appended as a user message and sent to the model immediately;
   - during a round: stored as the current question's answer and the UI advances; no LLM call happens between questions.
 - **Voice-only UI:** no multiple-segment draft append, no clear-draft action, no text input for answers. There is no **Back** in the MVP: a recorded answer is final. **Skip** marks the current question skipped; **Send round** forces the round to be sent with remaining questions marked skipped; **Done & summarize** commits answered questions from an active round before summarizing.
-- **Interviewer prompt = adapted from Matt's grilling skill.** `app/src/main/assets/interviewer.md` is the whole prompt, sent as it is with only the date added after it. It keeps the method of the `grilling` skill from `mattpocock/skills`: the design tree, the whole frontier in one round, a recommended answer for every question, and ending only when the frontier is empty. It drops what assumes a coding agent (filesystem, tools, sub-agents, confirmation before acting) and adds what the app is and how to handle facts only the user knows. One prompt for every subject and no question-count cap. This replaces the earlier decision to ship the skill verbatim.
+- **Interviewer prompt = adapted from Matt's grilling skill.** `app/src/main/assets/interviewer.md` is the whole prompt, sent as it is, followed by a paragraph about the web tools when they are on, and the date. It keeps the method of the `grilling` skill from `mattpocock/skills`: the design tree, the whole frontier in one round, a recommended answer for every question, and ending only when the frontier is empty. It drops what assumes a coding agent (filesystem, tools, sub-agents, confirmation before acting) and adds what the app is and how to handle facts only the user knows. One prompt for every subject and no question-count cap. This replaces the earlier decision to ship the skill verbatim.
 - **Round return format:**
   - plain text; unlimited questions for the whole current frontier, one reply;
   - `Title: <title>` as the first line of the first reply only;
@@ -133,7 +133,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 - **Finish / Done** actions: no more follow-up questions notice from `NO_MORE_QUESTIONS`; `Start interview` / `Start new interview` resets conversation and round state and starts the opening recording flow.
 - No TTS in the core iteration. Future TTS sits behind a speaker/output abstraction so it can speak questions/summary without coupling to interview state.
 - Every system prompt, for rounds and for the summary, ends with today's date in the phone's time zone, plus the day the interview started if that was an earlier day.
-- The interviewer has no tools. The prompt tells the model to use its general knowledge and to say so when it is unsure of a fact that matters.
+- The interviewer has no tools, except the two web tools when the user turned on web search (see [Web search](#web-search)). The prompt tells the model to use its general knowledge and to say so when it is unsure of a fact that matters.
 
 ### Speech-to-text pipeline
 
@@ -157,7 +157,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
   - Parse string or content-part array responses; surface HTTP/API error messages.
   - Cleartext HTTP only for servers on the user's own network; HTTPS default. Those servers need no API key.
 - Settings persisted in app-private SharedPreferences:
-  - endpoint, API key, model, stable OpenCode session id.
+  - endpoint, API key, model, stable OpenCode session id, web search on/off, Exa API key, whether the web search hint is done.
   - API key masked in UI, removable; removal clears memory and prefs.
   - Model discovery auto-fetches after a debounce when endpoint+key are present; manual Fetch Models button and picker; manual model field remains editable.
 - Default model: `deepseek-v4.1-flash` (OpenCode Go); changeable.
@@ -166,13 +166,13 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 
 The app reaches the model only through the `InferenceEngine` interface. The OpenAI-compatible engine is the only one so far.
 
-- Keep the interview/session/round engine and speech pipeline independent of HTTP/provider-specific DTOs. They should accept an engine interface that sends a normalized request (system prompt + conversation turns, plus future tool/structured-output options) and returns a normalized reply/error.
+- Keep the interview/session/round engine and speech pipeline independent of HTTP/provider-specific DTOs. They should accept an engine interface that sends a normalized request (system prompt + conversation turns + tools, plus future structured-output options) and returns a normalized reply/error.
 - Concrete engine implementations behind that seam:
   - **OpenAI-compatible engine (first / current):** configurable base URL + API key + model; covers OpenCode Go, Ollama's OpenAI-compatible mode, llama.cpp/LM Studio/vLLM-compatible servers, etc.
   - **Ollama native engine (future):** use Ollama's native `/api/chat` and model-management APIs if/when native features (local model listing/pulling, streaming, options) matter beyond the OpenAI-compatible shim.
   - **Anthropic engine (future):** Anthropic Messages API specifics (version header, content blocks, tool use, auth), not pretending it is OpenAI Chat Completions.
   - **On-device engine (future):** local inference runtime/model such as Gemma 4:e2b where the engine owns model download/load/availability; no network or API key required. Settings must support local-model state (missing/downloading/loading/ready/error) separately from remote endpoint settings.
-- Engine interface/capabilities should expose at least: display name/kind, local vs remote, requires API key, supports model listing, supports tools (future), supports streaming (future), and availability/model lifecycle where relevant. Settings UI should render fields per selected engine (endpoint/key/model vs local model picker) rather than assuming every engine has a base URL and bearer token.
+- Engine interface/capabilities should expose at least: display name/kind, local vs remote, requires API key, supports model listing, supports tools, supports streaming (future), and availability/model lifecycle where relevant. Settings UI should render fields per selected engine (endpoint/key/model vs local model picker) rather than assuming every engine has a base URL and bearer token.
 - Normalize provider responses, error messages, cancellation, and timeouts into common app types so conversation state and user-facing notices do not leak provider-specific shapes.
 - Tests use a fake/in-memory engine implementing the same interface; provider-specific clients get their own mock-server tests (existing OpenAI-compatible seam is the first instance).
 - Next: add one new engine type at a time (Ollama or on-device first depending on priority; Anthropic when needed). Do not build all providers speculatively.
@@ -206,7 +206,19 @@ The app reaches the model only through the `InferenceEngine` interface. The Open
   - **Saved interviews screen** (top-bar history icon): lists sessions with status (In progress/Finished), message count, and updated time; tapping opens a finished session read-only or resumes an in-progress one; delete asks for confirmation and deleting the current session resets the interview screen; BackHandler returns to the interview.
   - **Markdown export via Android share sheet** (`Session.toMarkdown` + `shareMarkdown`): session transcript (plus open round state if unfinished) as Markdown text, so the user can send it to Drive, Obsidian, notes, or another app. Google Drive integration is intentionally via the system share sheet, not Drive API/OAuth.
   - Settings remain persisted separately in SharedPreferences. App data backup stays off for the POC, so export is the portability path; SAF folder auto-export and other cloud/storage adapters remain future work behind a store/export seam.
-- Future tool harness should be separable: direct OpenAI-compatible mode remains usable without tools; optional OpenCode/homelab backend or tool-calling loop can provide websearch/fetch later without changing the core round/session engine.
+- Direct OpenAI-compatible mode remains usable without tools. An optional OpenCode/homelab backend can come later without changing the core round/session engine.
+
+### Web search
+
+The interviewer can search the web and read pages while it prepares a round, for better questions and better founded recommendations.
+
+- **Off by default**, because searches are based on what the user says and go to a third party. Settings has a Web search section with that explanation, the switch and an optional Exa API key. While it is off and setup is complete, the welcome screen mentions it once: **Turn on** opens that section, **Dismiss** ends the hint. The hint never comes back after either being dismissed or web search having been turned on.
+- **Service:** Exa's hosted MCP server, `https://mcp.exa.ai/mcp`, called directly with JSON-RPC over HTTP POST. It works without a key at a lower limit. The key is sent only in the `x-api-key` header ([Exa's MCP documentation](https://exa.ai/docs/get-started/exa-mcp)), is stored like the provider's key, and redirects are not followed, so it cannot reach another server.
+- **Tools:** `web_search(query)` gives at most 5 results, `web_fetch(url)` one page of at most 10,000 characters. They are offered for rounds only, never for the summary. Requests hold no `tools` when web search is off.
+- **Loop:** `InferenceRequest` carries the tools in a provider-neutral form and `OpenAiCompatibleEngine` runs them, so the interview only sees the final reply. At most 6 calls per round, then one last request without tools. The status line says "Looking something up…" while a tool runs.
+- **Failures:** a failed search, a 429 or a timeout (20 seconds per call) becomes a short text for the model. If a request with tools gets a 400, 404 or 422, the original request is repeated once without tools and without any results so far. Leaving the interview cancels everything.
+- **Safety:** a page can try to make the model leak the conversation through an address. So `web_fetch` only opens `https` addresses that came from a search result in the same round, or that the user said. A spoken `example.com` counts as `https://example.com`. The interviewer's own questions, which are sent along with the answers, do not count as something the user said. Pages are read by Exa, never by the phone.
+- **Privacy:** the event log says that a search or page read happened and whether it worked, never the query, address or result. Tool results are not saved in the session.
 
 ## Testing Decisions
 
@@ -238,7 +250,7 @@ All of these are JVM tests, with Robolectric where Android or Compose is involve
 - Live provisional transcript preview (removed in favor of recording/transcribing animations)
 - On-device LLM inference (LLM is via user-configured OpenAI-compatible endpoint; optional remote harness backend is future work)
 - Built-in TTS implementation in the core milestone (interface reserved only)
-- Implementing websearch/fetch/tool harness in the core milestone (interface/backends later)
+- Other search services, tools other than web search and page reading, and a list of sources in the UI
 - Cloud speech-to-text; local whisper.cpp is the STT path
 - Obsidian/WebDAV/S3/cloud storage integrations beyond local session persistence and basic export in the near-term
 - Full account/auth/multi-user system
@@ -251,7 +263,7 @@ All of these are JVM tests, with Robolectric where Android or Compose is involve
 - This is a working draft synthesized from the POC conversation and updated as the POC diverges. Open decisions to challenge:
   - How should round-response parsing evolve across arbitrary OpenAI-compatible endpoints (structured plain text vs strict JSON)? Current direction: tolerant structured text with Matt's original emoji format also supported.
   - Should auto-export to a persisted SAF folder (local/Obsidian/Drive provider) be added next, or is manual Markdown share enough for now?
-  - Should the app support an OpenCode-server/harness mode alongside direct OpenAI-compatible mode, and how much of the OpenCode tool ecosystem should it expose?
+  - Should the app support an OpenCode-server/harness mode alongside direct OpenAI-compatible mode, and how much of the OpenCode tool ecosystem should it expose? Web search and page reading are already built in.
   - What TTS path is preferred later: Android system TTS, homelab Piper, or on-device Kokoro?
   - How much session history should be sent to the LLM as rounds grow (full history vs rolling summary) while preserving grilling context and token efficiency?
   - Which second inference engine should be implemented after the OpenAI-compatible abstraction: Ollama-native, Anthropic, or on-device Gemma 4:e2b? What is the preferred local runtime/model packaging for the on-device option?
@@ -259,13 +271,13 @@ All of these are JVM tests, with Robolectric where Android or Compose is involve
 - **MVP readiness decisions:**
   1. **Project/release identity — decided:** standalone public GitHub repo created at **`claha/grill-me-app`** (https://github.com/claha/grill-me-app); production application/package ID **`com.claha.grillme`**; initial distribution is direct APK/sideload/internal, **not Google Play initially** (store publishing can come later). CI is in place. The repo licence and the release signing key are still open.
   2. **Device/platform support — minSdk decided:** **minSdk 24 (Android 7.0)**, matching current AndroidX/Android Studio default for ~99%+ real-device coverage. The code avoids API 26+ calls such as `java.nio.file` and `java.time`, so no desugaring is needed. The MVP is arm64 only and English only, for phones.
-  3. **MVP feature boundary:** in v1: voice-only capture, on-device whisper STT, AI follow-up rounds, summary, saved interviews, Markdown share, settings. Out for v1: text editing/redo, TTS, websearch/fetch tools, cloud sync, accounts, non-OpenAI-compatible engines, SAF folder export.
+  3. **MVP feature boundary:** in v1: voice-only capture, on-device whisper STT, AI follow-up rounds, summary, saved interviews, Markdown share, settings, optional web search. Out for v1: text editing/redo, TTS, other tools, cloud sync, accounts, non-OpenAI-compatible engines, SAF folder export.
   4. **Voice-only vs correction — decided:** MVP has **no edit or redo** of transcripts/answers, so no Back button either; transcripts auto-submit on completion. A correction/redo affordance may be considered later.
-  5. **Inference — decided:** the `InferenceEngine` seam with only the OpenAI-compatible engine behind it. The API key is encrypted with an Android Keystore key. Plain http is refused except on the user's own network.
+  5. **Inference — decided:** the `InferenceEngine` seam with only the OpenAI-compatible engine behind it. The API keys are encrypted with an Android Keystore key. Plain http is refused except on the user's own network.
   6. **Failure and retry — decided:** answers are kept when a request fails, also across a restart, and **Try again** repeats the same request. An interrupted model download resumes; too little storage is reported before downloading.
   7. **Session UX — decided:** the app opens on the welcome screen, which offers **Continue** for the newest unfinished interview. Leaving the app while recording stops the recording and transcribes it. One recording is at most 30 minutes. Storage stays JSON files. No rename or search.
   8. **Export — decided:** the Android share sheet, with cleaned wording. Long interviews are shared as a `.md` file.
-  9. **Quality — partly decided:** JVM tests for every seam, and CI that builds, tests and lints. No analytics or crash reporting. Interviews and the API key are left out of Android backups and device transfer. Still open: versioning, a release signing key, a privacy policy, and which phones to test on.
+  9. **Quality — partly decided:** JVM tests for every seam, and CI that builds, tests and lints. No analytics or crash reporting. Interviews and the API keys are left out of Android backups and device transfer. Still open: versioning, a release signing key, a privacy policy, and which phones to test on.
   10. **Branding assets — icon and palette decided:** see [brand](../brand/README.md). The adaptive icon, splash screen and launcher label are in the app. The open colour questions are listed there.
-  - MVP cut, as built: Android arm64, minSdk 24 / compile+target 37, package `com.claha.grillme`, English-only voice capture, on-device whisper model download, OpenAI-compatible engine behind the new engine seam, app-private JSON autosave + Saved interviews list (open/delete/resume) + Markdown share, summary, settings with encrypted API key; no edit/redo. Defer TTS, tools, additional engines, SAF folder sync, and cloud APIs.
+  - MVP cut, as built: Android arm64, minSdk 24 / compile+target 37, package `com.claha.grillme`, English-only voice capture, on-device whisper model download, OpenAI-compatible engine behind the new engine seam, app-private JSON autosave + Saved interviews list (open/delete/resume) + Markdown share, summary, settings with encrypted API keys, optional web search through Exa; no edit/redo. Defer TTS, other tools, additional engines, SAF folder sync, and cloud APIs.
 - Native app argument vs desktop Hex + OpenCode + grilling skill: native app is justified for phone-first voice-only capture, local STT, one-question-at-a-time round UX, storage choices, and accessibility for users without a homelab/desktop stack. It may also optionally integrate with an OpenCode/homelab backend later rather than replacing it.

@@ -7,7 +7,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -17,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextRange
 import com.claha.grillme.settings.Settings
 import org.junit.Assert.assertEquals
@@ -159,5 +164,42 @@ class SettingsScreenTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("AI provider").assertExists()
         assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun webSearchSaysWhatIsSentAndHasASwitchAndAKey() {
+        show()
+        compose.onNodeWithText("are based on what you say and are sent to Exa.", substring = true).performScrollTo()
+        compose.onNodeWithText("Search the web").performScrollTo().assertIsOff().performClick()
+        assertEquals(listOf("setWebSearch(true)"), calls)
+        state = state.copy(settings = state.settings.copy(webSearch = true, exaApiKey = "exa"))
+        compose.onNodeWithText("Search the web").assertIsOn()
+
+        assertEquals("•••", shown("Exa API key"))
+        field("Exa API key").performScrollTo().performTextReplacement("exa2")
+        assertEquals("setExaApiKey(exa2)", calls.last())
+        compose.onNodeWithText("Remove Exa API key").performScrollTo().performClick()
+        compose.onNodeWithText("Remove").performClick()
+        assertEquals("setExaApiKey()", calls.last())
+    }
+
+    @Test
+    fun startsAtTheTopUnlessAskedForWebSearch() {
+        show()
+        compose.onNodeWithText("AI provider").assertIsDisplayed()
+    }
+
+    @Test
+    fun canStartAtWebSearch() {
+        state = state.copy(startAtWebSearch = true)
+        show()
+        compose.onNodeWithText("sent to Exa.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Search the web").assertIsDisplayed()
+        compose.onNodeWithText("AI provider").assertIsNotDisplayed()
+        val top = compose.onNodeWithText("Web search").getUnclippedBoundsInRoot().top
+
+        // The section stays put when the list of models arrives above it.
+        state = state.copy(models = ModelListState.Loaded(listOf("m1")))
+        assertEquals(top.value, compose.onNodeWithText("Web search").getUnclippedBoundsInRoot().top.value, 1f)
     }
 }

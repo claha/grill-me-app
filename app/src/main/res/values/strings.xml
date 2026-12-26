@@ -19,6 +19,9 @@
     <string name="step_summary">Finish with a clear summary</string>
     <string name="start_interview">Start interview</string>
     <string name="continue_interview">Continue</string>
+    <string name="web_search_hint">The interviewer can also look things up on the web.</string>
+    <string name="web_search_turn_on">Turn on</string>
+    <string name="dismiss">Dismiss</string>
 
     <!-- What is needed before an interview -->
     <string name="before_you_start">Before you start</string>
@@ -64,6 +67,7 @@
     <string name="status_listening">Listening…</string>
     <string name="status_transcribing">Turning your words into text…</string>
     <string name="status_thinking">The interviewer is thinking…</string>
+    <string name="status_looking_up">Looking something up…</string>
     <string name="status_summary">Writing your summary…</string>
     <string name="failure_round">No questions came back</string>
     <string name="failure_summary">No summary came back</string>
@@ -145,6 +149,16 @@
     <string name="choose_model">Choose a model</string>
     <string name="search_models">Search models</string>
     <string name="no_matching_models">No model matches “%1$s”.</string>
+    <string name="web_search">Web search</string>
+    <string name="web_search_privacy">The interviewer can look things up while it prepares questions. Its searches are based on what you say and are sent to Exa.</string>
+    <string name="web_search_switch">Search the web</string>
+    <string name="exa_key">Exa API key</string>
+    <string name="exa_key_help">Optional. Allows more searches. Stored encrypted on this phone.</string>
+    <string name="show_exa_key">Show Exa API key</string>
+    <string name="hide_exa_key">Hide Exa API key</string>
+    <string name="remove_exa_key">Remove Exa API key</string>
+    <string name="remove_exa_key_title">Remove the Exa API key?</string>
+    <string name="remove_exa_key_text">Web search still works without it, but with a lower limit.</string>
     <string name="event_log">Event log</string>
     <string name="event_log_empty">Nothing has happened yet. Downloads, recordings and requests show up here, without what you said.</string>
     <string name="licences">Open-source licences</string>
