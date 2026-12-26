@@ -117,7 +117,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
   - opening (or unstructured fallback turn): appended as a user message and sent to the model immediately;
   - during a round: stored as the current question's answer and the UI advances; no LLM call happens between questions.
 - **Voice-only UI:** no multiple-segment draft append, no clear-draft action, no text input for answers. There is no **Back** in the MVP: a recorded answer is final. **Skip** marks the current question skipped; **Send round** forces the round to be sent with remaining questions marked skipped; **Done & summarize** commits answered questions from an active round before summarizing.
-- **Interviewer prompt = adapted from Matt's grilling skill.** `app/src/main/assets/interviewer.md` is the whole prompt, sent as it is. It keeps the method of the `grilling` skill from `mattpocock/skills`: the design tree, the whole frontier in one round, a recommended answer for every question, and ending only when the frontier is empty. It drops what assumes a coding agent (filesystem, tools, sub-agents, confirmation before acting) and adds what the app is and how to handle facts only the user knows. One prompt for every subject and no question-count cap. This replaces the earlier decision to ship the skill verbatim.
+- **Interviewer prompt = adapted from Matt's grilling skill.** `app/src/main/assets/interviewer.md` is the whole prompt, sent as it is with only the date added after it. It keeps the method of the `grilling` skill from `mattpocock/skills`: the design tree, the whole frontier in one round, a recommended answer for every question, and ending only when the frontier is empty. It drops what assumes a coding agent (filesystem, tools, sub-agents, confirmation before acting) and adds what the app is and how to handle facts only the user knows. One prompt for every subject and no question-count cap. This replaces the earlier decision to ship the skill verbatim.
 - **Round return format:**
   - plain text; unlimited questions for the whole current frontier, one reply;
   - `Title: <title>` as the first line of the first reply only;
@@ -132,6 +132,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 - **Done & summarize** commits any answered questions from the active round (marking skipped/unanswered ones), sends the summary prompt + conversation history in one request, and displays the result as a Final Summary card. The summary uses facts only and chooses sections fitting the inferred subject.
 - **Finish / Done** actions: no more follow-up questions notice from `NO_MORE_QUESTIONS`; `Start interview` / `Start new interview` resets conversation and round state and starts the opening recording flow.
 - No TTS in the core iteration. Future TTS sits behind a speaker/output abstraction so it can speak questions/summary without coupling to interview state.
+- Every system prompt, for rounds and for the summary, ends with today's date in the phone's time zone, plus the day the interview started if that was an earlier day.
 - The interviewer has no tools. The prompt tells the model to use its general knowledge and to say so when it is unsure of a fact that matters.
 
 ### Speech-to-text pipeline
