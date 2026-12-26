@@ -1,11 +1,28 @@
 package com.claha.grillme.interview
 
-/** [interviewer] is the whole system prompt for the interview, from `assets/interviewer.md`. */
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** [interviewer] is the system prompt for the interview, without the dates, from `assets/interviewer.md`. */
 class InterviewPrompts(val interviewer: String) {
     val summary: String = SUMMARY
 
     /** The user turn that asks for the summary. */
     val summaryRequest: String = "The interview is over. Please write the final summary now."
+
+    /**
+     * The end of every system prompt: today's date, and the day the interview started if that was earlier.
+     * There is no clock time, because a prompt that changes with every request cannot be cached.
+     */
+    fun dates(now: Long, startedAt: Long): String {
+        val format = SimpleDateFormat("EEEE d MMMM yyyy", Locale.ENGLISH)
+        val today = format.format(Date(now))
+        val started = format.format(Date(startedAt))
+        if (startedAt >= now || started == today) return "Today is $today."
+        return "Today is $today.\n" +
+            "This interview started on $started, so words like \"yesterday\" in the first messages refer to that day."
+    }
 
     private companion object {
         val SUMMARY = """
@@ -13,6 +30,7 @@ class InterviewPrompts(val interviewer: String) {
 
             Rules:
             - Use ONLY facts stated in the conversation. Never invent or embellish.
+            - Dates may be worked out from relative words such as "yesterday", but never guessed.
             - A recommended answer is the interviewer's suggestion. It is a fact only if the user accepted it.
             - The user's words are speech-to-text, so read past small recognition mistakes.
             - Infer what the user is documenting (workday debrief, multi-year work history, an ongoing project/renovation log, a task/decision, or anything else) and shape the entry to fit it.

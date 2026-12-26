@@ -182,7 +182,8 @@ class InterviewController(
             }
         }
         if (summary) add(Speaker.User, prompts.summaryRequest)
-        return InferenceRequest(if (summary) prompts.summary else prompts.interviewer, turns)
+        val system = if (summary) prompts.summary else prompts.interviewer
+        return InferenceRequest("${system.trimEnd()}\n\n${prompts.dates(now(), createdAt)}", turns)
     }
 
     private fun receive(session: Session, reply: String) {

@@ -15,6 +15,9 @@ import com.claha.grillme.session.Session
 import com.claha.grillme.session.toMarkdown
 import com.claha.grillme.speech.Transcript
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,11 +32,13 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 private const val ROUND = "Q1 — Colour: Which colour?\nRecommended: White.\n\nQ2 — Floor: Which floor?\n\nQ3 — When?"
@@ -75,6 +80,30 @@ class InterviewControllerTest {
     private var save: suspend (Session) -> Unit = { saved += it }
 
     private val prompts = InterviewPrompts("INTERVIEWER")
+
+    private val oldZone = TimeZone.getDefault()
+    private val oldLocale = Locale.getDefault()
+    private val oldFormatLocale = Locale.getDefault(Locale.Category.FORMAT)
+
+    @Before
+    fun fixTheTimeZone() = TimeZone.setDefault(TimeZone.getTimeZone("Europe/Stockholm"))
+
+    @After
+    fun restoreTheTimeZoneAndLocale() {
+        TimeZone.setDefault(oldZone)
+        Locale.setDefault(oldLocale)
+        Locale.setDefault(Locale.Category.FORMAT, oldFormatLocale)
+    }
+
+    /** The time in the current time zone. */
+    private fun at(local: String) = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ENGLISH).parse(local)!!.time
+
+    /** What follows [prompt] in the last system prompt. */
+    private fun sentDates(prompt: String): String {
+        val system = engine.requests.last().system
+        assertTrue(system, system.startsWith("$prompt\n\n"))
+        return system.removePrefix("$prompt\n\n")
+    }
 
     private fun controller(scope: CoroutineScope, engine: () -> InferenceEngine = { this.engine }) =
         InterviewController(scope, engine, prompts, { save(it) }, log, { time++ }, { "id-${++ids}" })
@@ -118,7 +147,7 @@ class InterviewControllerTest {
         assertEquals("My garage", saved.single().messages.single().clean)
         assertEquals(Awaiting.Round, saved.single().awaiting)
         assertEquals(
-            InferenceRequest(prompts.interviewer, listOf(Turn(Speaker.User, "My garage"))),
+            InferenceRequest("INTERVIEWER\n\nToday is Thursday 1 January 1970.", listOf(Turn(Speaker.User, "My garage"))),
             engine.requests.single(),
         )
     }
@@ -435,7 +464,7 @@ class InterviewControllerTest {
         interview.finish()
         runCurrent()
         val request = engine.requests.last()
-        assertEquals(prompts.summary, request.system)
+        assertEquals("Today is Thursday 1 January 1970.", sentDates(prompts.summary))
         assertEquals(listOf(Speaker.User, Speaker.Assistant, Speaker.User), request.turns.map { it.speaker })
         assertTrue("A1: Blue" in request.turns.last().text)
         assertTrue(request.turns.last().text.endsWith(prompts.summaryRequest))
@@ -483,7 +512,7 @@ class InterviewControllerTest {
         interview.submit(said("Wait, the roof"))
         assertEquals(Awaiting.Round, interview.session.awaiting)
         runCurrent()
-        assertEquals(prompts.interviewer, engine.requests.last().system)
+        assertEquals("Today is Thursday 1 January 1970.", sentDates(prompts.interviewer))
         assertEquals("My garage\n\nWait, the roof", engine.requests.last().turns.single().text)
     }
 
@@ -496,7 +525,7 @@ class InterviewControllerTest {
         runCurrent()
         interview.finish()
         runCurrent()
-        assertEquals(prompts.summary, engine.requests.last().system)
+        assertEquals("Today is Thursday 1 January 1970.", sentDates(prompts.summary))
         assertNull(interview.state.value.failure)
     }
 
@@ -662,6 +691,88 @@ class InterviewControllerTest {
         assertTrue(interview.session.finished)
         assertFalse(interview.state.value.busy)
         assertEquals(interview.session, saved.last())
+    }
+
+    @Test
+    fun theDateFollowsThePhonesTimeZone() = test { interview ->
+        // Still Friday in UTC.
+        time = at("2026-12-26 00:30")
+        openRound(interview)
+        assertEquals("Today is Saturday 26 December 2026.", sentDates(prompts.interviewer))
+
+        time = at("2026-12-26 23:30")
+        interview.finish()
+        runCurrent()
+        assertEquals("Today is Saturday 26 December 2026.", sentDates(prompts.summary))
+        engine.fail()
+        runCurrent()
+
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+        interview.retry()
+        runCurrent()
+        // The interview now started on Saturday morning, and it is already Sunday.
+        assertEquals("Today is Sunday 27 December 2026.", sentDates(prompts.summary).lines().first())
+    }
+
+    @Test
+    fun anInterviewReopenedOnALaterDayGivesItsStartDate() = test { interview ->
+        time = at("2026-12-24 18:00")
+        openRound(interview)
+        interview.close()
+        runCurrent()
+
+        time = at("2026-12-26 09:00")
+        interview.open(saved.last())
+        interview.submit(said("Blue"))
+        interview.sendRound()
+        runCurrent()
+        val dates = "Today is Saturday 26 December 2026.\nThis interview started on Thursday 24 December 2026, " +
+            "so words like \"yesterday\" in the first messages refer to that day."
+        assertEquals(dates, sentDates(prompts.interviewer))
+        engine.answer("NO_MORE_QUESTIONS")
+        runCurrent()
+        interview.finish()
+        runCurrent()
+        assertEquals(dates, sentDates(prompts.summary))
+    }
+
+    @Test
+    fun aRetryAfterMidnightSendsTheNewDate() = test { interview ->
+        time = at("2026-12-26 23:59")
+        interview.start()
+        interview.submit(said("My garage"))
+        runCurrent()
+        assertEquals("Today is Saturday 26 December 2026.", sentDates(prompts.interviewer))
+        engine.fail()
+        runCurrent()
+
+        time = at("2026-12-27 00:01")
+        interview.retry()
+        runCurrent()
+        val (today, started) = sentDates(prompts.interviewer).lines()
+        assertEquals("Today is Sunday 27 December 2026.", today)
+        assertTrue(started, started.startsWith("This interview started on Saturday 26 December 2026,"))
+    }
+
+    @Test
+    fun datesAreEnglishWhateverThePhonesLanguage() = test { interview ->
+        // Swedish has other names. This Thai locale also has another calendar and other digits.
+        for (tag in listOf("sv-SE", "th-TH-u-ca-buddhist-nu-thai")) {
+            Locale.setDefault(Locale.forLanguageTag(tag))
+            time = at("2026-12-26 12:00")
+            openRound(interview)
+            assertEquals("Today is Saturday 26 December 2026.", sentDates(prompts.interviewer))
+        }
+    }
+
+    @Test
+    fun aClockSetBackGivesNoStartDate() = test { interview ->
+        time = at("2026-12-26 12:00")
+        interview.start()
+        time = at("2026-12-25 12:00")
+        interview.submit(said("My garage"))
+        runCurrent()
+        assertEquals("Today is Friday 25 December 2026.", sentDates(prompts.interviewer))
     }
 
     @Test
