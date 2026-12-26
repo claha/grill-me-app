@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.update
 
 /**
  * Recent technical events, shown in Settings. In memory only.
- * Never log transcripts, model replies or the API key here.
+ * Never log transcripts, model replies, web searches and their results, or API keys here.
  */
 class EventLog(private val capacity: Int = 100) {
     private val mutableEvents = MutableStateFlow<List<String>>(emptyList())

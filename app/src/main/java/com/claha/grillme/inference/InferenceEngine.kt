@@ -20,14 +20,30 @@ data class EngineInfo(
     val supportsStreaming: Boolean = false,
 )
 
-data class InferenceRequest(val system: String, val turns: List<Turn>)
+data class InferenceRequest(
+    val system: String,
+    val turns: List<Turn>,
+    /** What the model may use before it replies. The engine runs them; only the final reply comes back. */
+    val tools: List<Tool> = emptyList(),
+    /** Told when tools start and stop running, in the caller's coroutine context. */
+    val onToolRunning: (Boolean) -> Unit = {},
+)
+
+/** Something the model can ask for. All [parameters] are required text; the map holds their descriptions. */
+class Tool(
+    val name: String,
+    val description: String,
+    val parameters: Map<String, String>,
+    /** Returns text for the model. That includes failures, so it can continue without the result. */
+    val run: suspend (arguments: Map<String, String>) -> String,
+)
 
 data class Turn(val speaker: Speaker, val text: String)
 
 enum class Speaker { User, Assistant }
 
 /** [message] can be shown to the user. It never contains the API key. */
-class InferenceException(val kind: Kind, override val message: String, cause: Throwable? = null) :
+open class InferenceException(val kind: Kind, final override val message: String, cause: Throwable? = null) :
     Exception(message, cause) {
     enum class Kind { NotConfigured, Unauthorized, RateLimited, Rejected, Unavailable, Timeout, Network, BadReply }
 }

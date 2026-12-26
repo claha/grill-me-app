@@ -1,12 +1,16 @@
 package com.claha.grillme.inference
 
+import com.claha.grillme.EventLog
 import com.claha.grillme.inference.InferenceException.Kind
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -305,10 +309,187 @@ class OpenAiCompatibleEngineTest {
 
     @Test
     fun describesItself() {
-        assertTrue(engine().info.local)
+        assertTrue(engine().info.local && engine().info.supportsTools)
         assertFalse(engine().info.requiresApiKey)
         val remote = engine("https://example.com/v1").info
         assertTrue(!remote.local && remote.requiresApiKey && remote.listsModels)
         assertFalse(engine("").info.local)
+    }
+
+    private val used = mutableListOf<Map<String, String>>()
+    private val running = mutableListOf<Boolean>()
+    private val log = EventLog()
+
+    private fun withTools(run: suspend (Map<String, String>) -> String = { "Sunny" }) = request.copy(
+        tools = listOf(Tool("look_up", "Looks things up", mapOf("what" to "The thing")) { used += it; run(it) }),
+        onToolRunning = { running += it },
+    )
+
+    private fun call(id: String?, arguments: Any = """{"what":"weather"}""", name: String = "look_up") = JSONObject()
+        .put("type", "function").put("function", JSONObject().put("name", name).put("arguments", arguments))
+        .apply { if (id != null) put("id", id) }
+
+    private fun enqueueCalls(vararg calls: JSONObject) {
+        val message = JSONObject().put("role", "assistant").put("content", JSONObject.NULL)
+            .put("reasoning_content", "Let me check").put("tool_calls", JSONArray(calls.toList()))
+        val choice = JSONObject().put("message", message).put("finish_reason", "tool_calls")
+        enqueue(JSONObject().put("choices", JSONArray().put(choice)).toString())
+    }
+
+    private fun reply(request: InferenceRequest) = runBlocking {
+        OpenAiCompatibleEngine(server.url("/v1").toString(), KEY, "model-a", "", log = log).reply(request)
+    }
+
+    private fun sent() = JSONObject(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8())
+
+    private fun JSONObject.messages() = getJSONArray("messages").let { all -> List(all.length(), all::getJSONObject) }
+
+    private fun JSONObject.results() = messages().filter { it.getString("role") == "tool" }
+
+    @Test
+    fun offersNoToolsUnlessAsked() {
+        assertEquals("Hello", replyTo(chat("Hello")))
+        assertFalse(sent().has("tools"))
+    }
+
+    @Test
+    fun runsToolsAndReturnsOnlyTheFinalReply() {
+        enqueueCalls(call("c1"), call("c2", JSONObject().put("what", 7)))
+        enqueue(chat("It is sunny"))
+        assertEquals("It is sunny", reply(withTools()))
+
+        assertEquals(listOf(mapOf("what" to "weather"), mapOf("what" to "7")), used)
+        assertEquals(listOf(true, false), running)
+        val offered = sent().getJSONArray("tools").getJSONObject(0)
+        assertEquals("function", offered.getString("type"))
+        val function = offered.getJSONObject("function")
+        assertEquals("look_up", function.getString("name"))
+        assertEquals("""["what"]""", function.getJSONObject("parameters").getJSONArray("required").toString())
+
+        val second = sent()
+        assertTrue(second.has("tools"))
+        val asked = second.messages()[4]
+        assertEquals("assistant", asked.getString("role"))
+        assertTrue(asked.isNull("content"))
+        assertEquals("Let me check", asked.getString("reasoning_content"))
+        assertEquals(2, asked.getJSONArray("tool_calls").length())
+        assertEquals(listOf("c1", "c2"), second.results().map { it.getString("tool_call_id") })
+        assertEquals(listOf("Sunny", "Sunny"), second.results().map { it.getString("content") })
+    }
+
+    @Test
+    fun givesACallWithoutAnIdOne() {
+        enqueueCalls(call(null), call(null))
+        enqueue(chat("Done"))
+        reply(withTools())
+        sent()
+        val second = sent()
+        val calls = second.messages()[4].getJSONArray("tool_calls")
+        val ids = List(2) { calls.getJSONObject(it).getString("id") }
+        assertEquals(2, ids.toSet().size)
+        assertEquals(ids, second.results().map { it.getString("tool_call_id") })
+    }
+
+    @Test
+    fun stopsAfterSixCallsHoweverTheyArrive() {
+        enqueueCalls(call("a1"), call("a2"), call("a3"), call("a4"))
+        enqueueCalls(call("b1"), call("b2"), call("b3"))
+        enqueue(chat("Enough"))
+        assertEquals("Enough", reply(withTools()))
+        assertEquals(6, used.size)
+        assertTrue(sent().has("tools") && sent().has("tools"))
+        val last = sent()
+        assertFalse(last.has("tools"))
+        // The seventh was not run, but its id still needs a result.
+        assertEquals(listOf("a1", "a2", "a3", "a4", "b1", "b2", "b3"), last.results().map { it.getString("tool_call_id") })
+        assertTrue("No tool calls are left" in last.results().last().getString("content"))
+    }
+
+    @Test
+    fun stopsAfterSixRepliesWithOneCall() {
+        repeat(6) { enqueueCalls(call("c$it")) }
+        enqueue(chat("Enough"))
+        assertEquals("Enough", reply(withTools()))
+        assertEquals(6, used.size)
+        assertEquals(7, server.requestCount)
+    }
+
+    @Test
+    fun aToolThatFailsDoesNotFailTheReply() {
+        val failures = listOf<suspend (Map<String, String>) -> String>(
+            { throw IOException("secret details") },
+            { withTimeout(1) { awaitCancellation() } },
+        )
+        for (failure in failures) {
+            enqueueCalls(call("c1"))
+            enqueue(chat("Fine"))
+            assertEquals("Fine", reply(withTools(failure)))
+            sent()
+            assertEquals("This did not work. Continue without it.", sent().results().single().getString("content"))
+        }
+        assertEquals(listOf(true, false, true, false), running)
+    }
+
+    @Test
+    fun strangeCallsGetAResultToo() {
+        enqueueCalls(call("c1", name = "rm"), call("c2", "not json"), call("c3", "{\"what\":null}"), JSONObject().put("id", "c4"))
+        enqueue(chat("Fine"))
+        assertEquals("Fine", reply(withTools()))
+        assertEquals(listOf(emptyMap<String, String>(), emptyMap()), used)
+        sent()
+        val results = sent().results().map { it.getString("content") }
+        assertEquals(listOf("There is no such tool.", "Sunny", "Sunny", "There is no such tool."), results)
+    }
+
+    @Test
+    fun repeatsOnceWithoutToolsWhenTheyAreRejected() {
+        for (code in listOf(400, 404, 422)) {
+            enqueue("""{"error":{"message":"tools are not supported"}}""", code)
+            enqueue(chat("Hello"))
+            assertEquals("Hello", reply(withTools()))
+            assertTrue(sent().has("tools"))
+            assertFalse(sent().has("tools"))
+        }
+        assertEquals(3, log.events.value.count { "without them" in it })
+
+        enqueue("{}", 400)
+        enqueue("{}", 400)
+        assertThrows(InferenceException::class.java) { reply(withTools()) }
+        assertEquals(8, server.requestCount)
+    }
+
+    @Test
+    fun startsOverWhenTheResultsAreRejected() {
+        enqueueCalls(call("c1"))
+        enqueue("{}", 400)
+        enqueue(chat("Hello"))
+        assertEquals("Hello", reply(withTools()))
+        repeat(2) { sent() }
+        assertEquals(listOf("system", "user", "assistant", "user"), sent().messages().map { it.getString("role") })
+    }
+
+    @Test
+    fun otherFailuresAreNotRepeated() {
+        for (code in listOf(401, 429, 500)) {
+            enqueue("{}", code)
+            assertThrows(InferenceException::class.java) { reply(withTools()) }
+        }
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test(timeout = 20_000)
+    fun cancellingStopsARunningTool() = runBlocking {
+        enqueueCalls(call("c1"))
+        val started = CompletableDeferred<Unit>()
+        var stopped = false
+        val request = withTools {
+            started.complete(Unit)
+            try { awaitCancellation() } finally { stopped = true }
+        }
+        val job = launch(Dispatchers.Default) { engine().reply(request) }
+        started.await()
+        job.cancelAndJoin()
+        assertTrue(stopped && job.isCancelled)
+        assertEquals(1, server.requestCount)
     }
 }
