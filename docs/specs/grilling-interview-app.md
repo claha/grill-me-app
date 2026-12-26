@@ -6,14 +6,14 @@
 
 The user wants to talk out loud about anything — a workday debrief, several years of work history from a todo list, an ongoing garage renovation, a technical decision, or even what to eat for dinner — and be interviewed back by an AI that draws out the missing details. Existing desktop setups (Hex dictation plus an OpenCode grilling skill) work well at the computer, but they depend on a particular desktop stack, are awkward for phone-first capture, and leave the interview experience, storage, and tool access tied to that environment.
 
-On mobile, a long reply from the model containing many questions at once is hard to read and answer while speaking: the user has to scroll back and forth. Repeatedly sending each answer back to the model would also waste tokens. The user needs a native, voice-first grilling app that makes the interview feel conversational, accepts voice answers without a text-editing step, batches LLM calls per round, uses Matt's grilling skill directly, and can later support different storage backends, optional TTS, and tool-augmented follow-ups.
+On mobile, a long reply from the model containing many questions at once is hard to read and answer while speaking: the user has to scroll back and forth. Repeatedly sending each answer back to the model would also waste tokens. The user needs a native, voice-first grilling app that makes the interview feel conversational, accepts voice answers without a text-editing step, batches LLM calls per round, follows the method of Matt's grilling skill, and can later support different storage backends, optional TTS, and tool-augmented follow-ups.
 
 ## Solution
 
 An Android app focused on a **general voice-first grilling interview loop**, usable with any OpenAI-compatible chat completions endpoint (defaulting to OpenCode Go) and local on-device speech-to-text:
 
 - The user starts a session by talking freely. Speech is transcribed locally and submitted automatically when transcription finishes — no editable draft and no manual send-answer step.
-- The interviewer prompt is **Matt's grilling skill loaded verbatim**; only the structured return format for questions is adapted for the app. The model returns the **whole current frontier** in one reply, with **no limit on the number of questions** and with its recommended answer for each.
+- The interviewer prompt is written for this app and **adapted from Matt's grilling skill**: it keeps the skill's method and drops what assumes a coding agent. The model returns the **whole current frontier** in one reply, with **no limit on the number of questions** and with its recommended answer for each.
 - The app parses the reply into a round and asks **one question at a time**, with progress (`QUESTION 1 OF N`), a round dictation button, skip, and force-send. When every question in the round is answered/skipped — or the user forces a send — all answers are sent to the model in **one request**, preserving token savings and grilling-skill rounds.
 - Recording shows a small animated wave driven by input level; transcription shows a small spinner. There is no live provisional transcript preview.
 - Sessions can end with a model-generated final summary shaped to the subject (workday debrief, multi-year history, project/renovation log, etc.).
@@ -37,7 +37,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 12. As a user, I want the raw transcript preserved separately from the cleaned transcript, so that my actual words remain available even after deterministic cleanup.
 13. As a user, I want a deterministic cleaned version of the raw transcript available and toggleable for display, so that filler words and spoken punctuation can be polished without an LLM.
 14. As a user, I want the interviewer to wait for my opening monologue and then ask follow-up questions grounded in what I actually said, so that the interview does not feel like a generic questionnaire.
-15. As a user, I want the interviewer to use Matt's grilling skill directly, so that the design-tree/frontier/round behavior matches the skill instead of an app-specific rewrite.
+15. As a user, I want the interviewer to use a prompt adapted from Matt's grilling skill, so that I get its design-tree/frontier/round behavior in a conversation about any subject, not only a coding project.
 16. As a user, I want unlimited questions per round (whatever the whole current frontier contains), so that the interviewer can ask everything answerable now without an artificial cap.
 17. As a user, I want the model to return all frontier questions for a round in one reply, so that I do not pay for a separate LLM request per question.
 18. As a user, I want the app to show one question at a time from that reply with progress (`Question 1 of N`), so that I do not have to scroll through and re-read many questions at once.
@@ -79,7 +79,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 54. As a user, I want optional tool-augmented investigation later (websearch/fetch or an OpenCode/homelab harness), so that the interviewer can look up facts it needs instead of asking me.
 55. As a user without a homelab/desktop stack, I want the app to work standalone with just an OpenAI-compatible endpoint and local STT, so that the grilling experience is accessible to others.
 56. As a user with a homelab/OpenCode setup, I want the app to optionally use that as an engine/tool backend, so that I can reuse my existing skills and integrations.
-57. As a developer, I want the grilling skill text to live in the app as a verbatim asset copy, so that syncing skill updates only requires copying the file rather than rewriting prompts.
+57. As a developer, I want the whole interviewer prompt, adapted from the grilling skill, to live in one asset, so that I can read and change it in one place without an override block that contradicts it.
 58. As a developer, I want the round parser tolerant of multi-line question bodies, recommended answers, arbitrary question counts, and Matt's original emoji format, so that model format drift does not lose content.
 59. As a developer, I want the core voice/round/summary loop to work reliably before optional tools/TTS/storage integrations are added, so that scope stays manageable.
 60. As a developer, I want the app to reserve seams for TTS and tool/engine backends without building them into the core session logic, so that later additions do not require rewriting the interview engine.
@@ -116,8 +116,8 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
   - opening (or unstructured fallback turn): appended as a user message and sent to the model immediately;
   - during a round: stored as the current question's answer and the UI advances; no LLM call happens between questions.
 - **Voice-only UI:** no multiple-segment draft append, no clear-draft action, no text input for answers. There is no **Back** in the MVP: a recorded answer is final. **Skip** marks the current question skipped; **Send round** forces the round to be sent with remaining questions marked skipped; **Done & summarize** commits answered questions from an active round before summarizing.
-- **Interviewer prompt = Matt's grilling skill verbatim.** `app/src/main/assets/grilling/SKILL.md` is a direct copy of the upstream `grilling` skill from `mattpocock/skills` (source of truth). At request time the app appends a format override block that replaces only the skill's round-format example with the app's structured return format. No subject-specific prompt rewrite and no question-count cap.
-- **Round return format** (app override):
+- **Interviewer prompt = adapted from Matt's grilling skill.** `app/src/main/assets/interviewer.md` is the whole prompt, sent as it is. It keeps the method of the `grilling` skill from `mattpocock/skills`: the design tree, the whole frontier in one round, a recommended answer for every question, and ending only when the frontier is empty. It drops what assumes a coding agent (filesystem, tools, sub-agents, confirmation before acting) and adds what the app is and how to handle facts only the user knows. One prompt for every subject and no question-count cap. This replaces the earlier decision to ship the skill verbatim.
+- **Round return format:**
   - plain text; unlimited questions for the whole current frontier, one reply;
   - `Q1 — <short title>: <question body>` (body may continue across lines/paragraphs);
   - `Recommended: <recommended answer>` on its own line;
@@ -129,7 +129,7 @@ An Android app focused on a **general voice-first grilling interview loop**, usa
 - **Done & summarize** commits any answered questions from the active round (marking skipped/unanswered ones), sends the summary prompt + conversation history in one request, and displays the result as a Final Summary card. The summary uses facts only and chooses sections fitting the inferred subject.
 - **Finish / Done** actions: no more follow-up questions notice from `NO_MORE_QUESTIONS`; `Start interview` / `Start new interview` resets conversation and round state and starts the opening recording flow.
 - No TTS in the core iteration. Future TTS sits behind a speaker/output abstraction so it can speak questions/summary without coupling to interview state.
-- The grilling skill mentions dispatching sub-agents/tools to find facts; the current direct OpenAI-compatible client has no tool harness, so those instructions simply have no tools to call until a later harness/tool mode exists.
+- The interviewer has no tools. The prompt tells the model to use its general knowledge and to say so when it is unsure of a fact that matters.
 
 ### Speech-to-text pipeline
 
@@ -218,7 +218,7 @@ Proposed seams (highest-value first; to be confirmed when grilling the spec):
    - single combined request when all answered/skipped or when forced; unanswered marked skipped
    - Done/new-session transitions and answered pending-round commit on Done
    - summary request/response becomes final summary and no pending round leaks
-2. **Prompt/round-response parsing seam:** tests for app format and Matt's original emoji format, unlimited questions, multi-paragraph bodies, recommended answers, `---` separators, numbered-line fallback, unstructured whole-reply fallback, `NO_MORE_QUESTIONS`, and prompt builder loading the skill asset verbatim while overriding only the round format.
+2. **Prompt/round-response parsing seam:** tests for app format and Matt's original emoji format, unlimited questions, multi-paragraph bodies, recommended answers, `---` separators, numbered-line fallback, unstructured whole-reply fallback, `NO_MORE_QUESTIONS`, and the interviewer prompt, adapted from the skill, being used unchanged and holding the important rules (round format, `Recommended:`, `NO_MORE_QUESTIONS`, `(skipped)`, answering by voice).
 3. **Transcript formatting and trimming seam:** deterministic cleanup pipeline tests on representative raw transcripts (fillers/self-corrections/spoken punctuation/lists/punctuation/casing); raw vs cleaned retention; SpeechEdges/speechSpan trimming with synthetic blocks and no-voiced-block fallback; too-short and empty-speech handling.
 4. **OpenAI-compatible HTTP client seam:** mock HTTP server tests for URL normalization, authorization and OpenCode session headers, `/models` parsing, chat response content forms, non-2xx error extraction, timeouts/network failures.
 5. **Settings persistence seam:** save/reload endpoint/key/model, remove-key behavior, default endpoint/model, and opencode session id stability.
@@ -247,7 +247,7 @@ All of these are JVM tests, with Robolectric where Android or Compose is involve
 - This is a working draft synthesized from the POC conversation and updated as the POC diverges. Open decisions to challenge:
   - How should round-response parsing evolve across arbitrary OpenAI-compatible endpoints (structured plain text vs strict JSON)? Current direction: tolerant structured text with Matt's original emoji format also supported.
   - Should auto-export to a persisted SAF folder (local/Obsidian/Drive provider) be added next, or is manual Markdown share enough for now?
-  - Should the app support an OpenCode-server/harness mode alongside direct OpenAI-compatible mode, and how much of the OpenCode tool ecosystem should it expose? This becomes more relevant now that the skill instructs finding facts via sub-agents/tools.
+  - Should the app support an OpenCode-server/harness mode alongside direct OpenAI-compatible mode, and how much of the OpenCode tool ecosystem should it expose?
   - What TTS path is preferred later: Android system TTS, homelab Piper, or on-device Kokoro?
   - How much session history should be sent to the LLM as rounds grow (full history vs rolling summary) while preserving grilling context and token efficiency?
   - Which second inference engine should be implemented after the OpenAI-compatible abstraction: Ollama-native, Anthropic, or on-device Gemma 4:e2b? What is the preferred local runtime/model packaging for the on-device option?

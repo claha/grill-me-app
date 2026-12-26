@@ -50,7 +50,7 @@ class AppServices(
     private val interview = InterviewController(
         scope = scope,
         engine = ::engine,
-        prompts = InterviewPrompts(context.assets.open("grilling/SKILL.md").bufferedReader().use { it.readText() }),
+        prompts = InterviewPrompts(context.assets.open("interviewer.md").bufferedReader().use { it.readText() }),
         save = sessions::save,
         log = log,
     )

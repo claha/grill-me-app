@@ -5,7 +5,7 @@
 ## Core flow
 
 1. The user speaks freely about a subject; audio is transcribed on-device with local whisper.cpp STT (no cloud speech, no Hex app dependency).
-2. An AI interviewer follows Matt Pocock's grilling skill directly (design tree, whole current frontier in rounds, recommended answers) and returns each round in a structured format.
+2. An AI interviewer follows a prompt adapted from Matt Pocock's grilling skill (design tree, whole current frontier in rounds, recommended answers) and returns each round in a structured format.
 3. The app presents the round's questions one at a time. Answers stay local until the round is complete (or the user forces send), then all go in one LLM request to preserve tokens.
 4. The user can finish with a subject-aware final summary.
 5. Conversations autosave as app-private JSON as they go. A Saved interviews screen supports reopen/resume, delete, and Markdown export via the Android share sheet.
@@ -18,7 +18,7 @@
 - **Inference:** OpenAI-compatible chat completions first, behind the provider-neutral `InferenceEngine` seam. Possible later engines: Ollama-native, Anthropic Messages API, on-device (e.g. Gemma 4:e2b).
 - **Distribution:** direct APK/internal installs; not Google Play initially.
 - **Dev environment:** Nix flake + Gradle + Android SDK/NDK/CMake. Keep SDK/NDK versions in step between `flake.nix` and `app/build.gradle.kts`.
-- **Third-party code:** whisper.cpp JNI and patches are vendored from Hex (MIT); Matt Pocock's grilling skill is bundled. Keep the MIT attribution for both.
+- **Third-party code:** whisper.cpp JNI and patches are vendored from Hex (MIT); the interviewer prompt is adapted from Matt Pocock's grilling skill (MIT). Keep the MIT attribution for both.
 - **Visual direction:** clean editorial "cue sheet" feel; the icon's navy/periwinkle palette in light and dark, following the system mode, dynamic color off; bundled Instrument Serif + Space Grotesk fonts. Exact colours: `docs/brand/README.md`.
 
 ## Build
@@ -39,7 +39,7 @@ Nix only sees files git knows about, so `git add` new files before relying on th
 Everything is under `app/src/main/java/com/claha/grillme/`:
 
 - `session/`: the domain model, JSON storage, Markdown export and sharing.
-- `interview/`: the interview state machine, the prompts and the round parser. Knows nothing about audio, HTTP or UI.
+- `interview/`: the interview state machine, the prompts and the round parser. Knows nothing about audio, HTTP or UI. The interviewer prompt is in `app/src/main/assets/interviewer.md`.
 - `inference/`: the `InferenceEngine` interface and the OpenAI-compatible engine.
 - `speech/`: model download, microphone, whisper.cpp and transcript cleanup. The native part is in `app/src/main/cpp`.
 - `settings/`: settings, with the API key encrypted by the Android Keystore.

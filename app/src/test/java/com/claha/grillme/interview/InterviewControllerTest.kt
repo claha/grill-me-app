@@ -73,7 +73,7 @@ class InterviewControllerTest {
     private var ids = 0
     private var save: suspend (Session) -> Unit = { saved += it }
 
-    private val prompts = InterviewPrompts("SKILL")
+    private val prompts = InterviewPrompts("INTERVIEWER")
 
     private fun controller(scope: CoroutineScope, engine: () -> InferenceEngine = { this.engine }) =
         InterviewController(scope, engine, prompts, { save(it) }, log, { time++ }, { "id-${++ids}" })
