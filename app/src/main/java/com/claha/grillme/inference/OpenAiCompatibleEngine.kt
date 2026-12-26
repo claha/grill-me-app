@@ -1,5 +1,6 @@
 package com.claha.grillme.inference
 
+import com.claha.grillme.EventLog
 import com.claha.grillme.inference.InferenceException.Kind
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -9,6 +10,8 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -31,6 +34,7 @@ class OpenAiCompatibleEngine(
     model: String,
     openCodeSessionId: String,
     client: OkHttpClient = defaultClient,
+    private val log: EventLog = EventLog(),
 ) : InferenceEngine {
     private val apiKey = apiKey.trim()
     private val model = model.trim()
@@ -41,19 +45,95 @@ class OpenAiCompatibleEngine(
 
     override val info: EngineInfo = run {
         val local = parseEndpoint(endpoint)?.let { isLocalHost(it.host) } ?: false
-        EngineInfo(name = "OpenAI-compatible", local = local, requiresApiKey = !local, listsModels = true)
+        EngineInfo(
+            name = "OpenAI-compatible",
+            local = local,
+            requiresApiKey = !local,
+            listsModels = true,
+            supportsTools = true,
+        )
     }
 
     override suspend fun reply(request: InferenceRequest): String {
         if (model.isEmpty()) throw InferenceException(Kind.NotConfigured, "Choose a model in Settings.")
-        return withContext(Dispatchers.IO) {
-            val messages = JSONArray().put(message("system", request.system))
-            for (turn in request.turns) {
-                messages.put(message(if (turn.speaker == Speaker.User) "user" else "assistant", turn.text))
-            }
-            val body = JSONObject().put("model", model).put("messages", messages).put("stream", false)
-            readReply(send("chat/completions", body.toString()))
+        if (request.tools.isEmpty()) return readText(ask(messages(request.system, request.turns)))
+        return try {
+            replyWithTools(request)
+        } catch (e: HttpFailure) {
+            // Some models and servers reject tools, and some reject the results of tools.
+            if (e.code !in toolsRejected) throw e
+            log.add("Request with tools refused (HTTP ${e.code}), repeating it without them")
+            readText(ask(messages("${request.system}\n\n$TOOLS_UNAVAILABLE", request.turns)))
         }
+    }
+
+    private suspend fun replyWithTools(request: InferenceRequest): String {
+        val messages = messages(request.system, request.turns)
+        var callsLeft = MAX_TOOL_CALLS
+        while (callsLeft > 0) {
+            val message = ask(messages, request.tools)
+            val calls = message.optJSONArray("tool_calls")?.objects().orEmpty()
+            if (calls.isEmpty()) return readText(message)
+            // Sent back as it came: some models insist on getting their own extra fields back.
+            messages.put(message.put("role", "assistant"))
+            request.onToolRunning(true)
+            try {
+                calls.forEachIndexed { index, call ->
+                    // Some servers leave the id out, but the result has to refer to one.
+                    val id = call.string("id") ?: "call_${messages.length()}_$index".also { call.put("id", it) }
+                    var result = if (callsLeft > 0) run(call, request.tools) else "This was not done."
+                    if (--callsLeft <= 0) result += "\n\n$NO_CALLS_LEFT"
+                    messages.put(message("tool", result).put("tool_call_id", id))
+                }
+            } finally {
+                request.onToolRunning(false)
+            }
+        }
+        return readText(ask(messages))
+    }
+
+    private suspend fun run(call: JSONObject, tools: List<Tool>): String {
+        val function = call.optJSONObject("function")
+        val tool = tools.find { it.name == function?.string("name") } ?: return "There is no such tool."
+        val json = function?.opt("arguments").let { it as? JSONObject ?: parseJson(it.toString()) as? JSONObject }
+        val arguments = tool.parameters.keys.mapNotNull { name ->
+            json?.opt(name)?.takeIf { it != JSONObject.NULL }?.let { name to it.toString() }
+        }.toMap()
+        return try {
+            tool.run(arguments)
+        } catch (_: Exception) {
+            // A tool that gives up, even with a timeout, must not fail the reply. Leaving the interview must.
+            currentCoroutineContext().ensureActive()
+            "This did not work. Continue without it."
+        }
+    }
+
+    /** Sends the conversation and returns the model's message. */
+    private suspend fun ask(messages: JSONArray, tools: List<Tool> = emptyList()): JSONObject =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("model", model).put("messages", messages).put("stream", false)
+            if (tools.isNotEmpty()) body.put("tools", JSONArray(tools.map(::describe)))
+            readMessage(send("chat/completions", body.toString()))
+        }
+
+    private fun describe(tool: Tool): JSONObject {
+        val properties = JSONObject()
+        for ((name, description) in tool.parameters) {
+            properties.put(name, JSONObject().put("type", "string").put("description", description))
+        }
+        val parameters = JSONObject().put("type", "object").put("properties", properties)
+            .put("required", JSONArray(tool.parameters.keys.toList()))
+        val function = JSONObject().put("name", tool.name).put("description", tool.description)
+            .put("parameters", parameters)
+        return JSONObject().put("type", "function").put("function", function)
+    }
+
+    private fun messages(system: String, turns: List<Turn>): JSONArray {
+        val messages = JSONArray().put(message("system", system))
+        for (turn in turns) {
+            messages.put(message(if (turn.speaker == Speaker.User) "user" else "assistant", turn.text))
+        }
+        return messages
     }
 
     override suspend fun listModels(): List<String> = withContext(Dispatchers.IO) {
@@ -119,7 +199,7 @@ class OpenAiCompatibleEngine(
         return request.build()
     }
 
-    private fun readReply(json: Any): String {
+    private fun readMessage(json: Any): JSONObject {
         val choice = (json as? JSONObject)?.optJSONArray("choices")?.optJSONObject(0) ?: throw notCompatible()
         val message = choice.optJSONObject("message") ?: throw notCompatible()
         when (choice.string("finish_reason")) {
@@ -133,6 +213,10 @@ class OpenAiCompatibleEngine(
                 "The provider's content filter stopped the reply. Try again, or choose another model in Settings.",
             )
         }
+        return message
+    }
+
+    private fun readText(message: JSONObject): String {
         val text = when (val content = message.opt("content")) {
             is String -> content
             is JSONArray -> (0 until content.length()).joinToString("") { index ->
@@ -171,7 +255,7 @@ class OpenAiCompatibleEngine(
             null -> Kind.Rejected to "The server reported an error."
             else -> Kind.Rejected to "The server refused the request (HTTP $code)."
         }
-        return InferenceException(kind, withDetail(text, errorText(body)))
+        return HttpFailure(code, kind, withDetail(text, errorText(body)))
     }
 
     /** Adds the server's own words, without the key: some servers repeat it, whole or masked. */
@@ -186,6 +270,10 @@ class OpenAiCompatibleEngine(
     companion object {
         private const val MAX_REDIRECTS = 5
         private const val MAX_DETAIL = 200
+        private const val MAX_TOOL_CALLS = 6
+        private const val NO_CALLS_LEFT = "No tool calls are left. Reply now with what you have."
+        private const val TOOLS_UNAVAILABLE = "Your tools are not available right now. Reply without them."
+        private val toolsRejected = setOf(400, 404, 422)
 
         private val defaultClient by lazy {
             OkHttpClient.Builder()
@@ -202,6 +290,9 @@ class OpenAiCompatibleEngine(
 }
 
 private const val MAX_BODY_BYTES = 8L * 1024 * 1024
+
+/** [code] is null when the server reported an error without one. */
+private class HttpFailure(val code: Int?, kind: Kind, message: String) : InferenceException(kind, message)
 
 private class HttpReply(val code: Int, val location: String?, val body: String)
 
